@@ -40,6 +40,8 @@
 #include "parametermanager.h"
 #include "paramkey.h"
 
+#include <algorithm>
+
 namespace oofem {
 
 ParamKey BSplineInterpolation::IPK_BSplineInterpolation_degree("degree");
@@ -96,6 +98,9 @@ BSplineInterpolation::postInitialize(ParameterManager&pm, int elnum)
         &IPK_BSplineInterpolation_knotMultiplicityV,
         &IPK_BSplineInterpolation_knotMultiplicityW
     };
+
+    // interpolation order = the lowest degree over the parametric directions
+    this->order = *std::min_element( degree.begin(), degree.begin() + nsd );
 
     for ( int n = 0; n < nsd; n++ ) {
         //IR_GIVE_FIELD(ir, knotValues [ n ], IFT_knotVector [ n ]);
@@ -795,5 +800,356 @@ int BSplineInterpolation :: findSpan(int n, int p, double u, const FloatArray &U
     }
 
     return mid;
+}
+
+
+namespace {
+// The basis matrix of evalBasis has one row per nonzero function of the knot span and the columns
+//     0                                    N
+//     1 ... nsd                            N_,a   for the parameters a = 0 ... nsd - 1
+//     1 + nsd ... nsd + nsd (nsd + 1) / 2  N_,ab  for the pairs (a, b) of the parameters in the Voigt order (voigtPairs)
+// The functions below are the only place of this layout: evalBasis writes the columns with them, and the functions that
+// read the basis (evalRationalBasis, evalGeometry, evald2Ndx2) find the columns with them.
+inline int columnOfFirstDerivative( int a )
+{
+    return 1 + a;
+}
+
+inline int columnOfSecondDerivative( int nsd, int pair )
+{
+    return 1 + nsd + pair;
+}
+
+/// A pair (a, b) of the indices of a component of a symmetric second order quantity.
+struct IndexPair {
+    int a, b;
+};
+
+/// Number of independent components of a symmetric dim x dim quantity.
+inline int numberOfVoigtPairs( int dim )
+{
+    return dim * ( dim + 1 ) / 2;
+}
+
+/**
+ * The index pairs of a symmetric dim x dim quantity in the Voigt order, the diagonal first:
+ *     dim = 1: (0,0)
+ *     dim = 2: (0,0) (1,1) (0,1)
+ *     dim = 3: (0,0) (1,1) (2,2) (1,2) (0,2) (0,1)
+ * Both the parameter pairs of the second derivative columns of evalBasis and the coordinate pairs of the columns of
+ * evald2Ndx2 (xx, yy, xy or xx, yy, zz, yz, xz, xy) follow it.
+ */
+inline const IndexPair *voigtPairs( int dim )
+{
+    static const IndexPair pairs1[1] = { { 0, 0 } };
+    static const IndexPair pairs2[3] = { { 0, 0 }, { 1, 1 }, { 0, 1 } };
+    static const IndexPair pairs3[6] = { { 0, 0 }, { 1, 1 }, { 2, 2 }, { 1, 2 }, { 0, 2 }, { 0, 1 } };
+    return dim == 1 ? pairs1 : dim == 2 ? pairs2 : pairs3;
+}
+
+/// Number of columns of the basis matrix up to the derivative order nder (0, 1 or 2): N | N_,a | N_,ab.
+inline int numberOfColumns( int nsd, int nder )
+{
+    return nder == 0 ? 1 : nder == 1 ? 1 + nsd : 1 + nsd + numberOfVoigtPairs( nsd );
+}
+
+/**
+ * How often each column of the basis matrix differentiates along each parameter: orders[c][a] for the column c and the
+ * parameter a. The column of N has no derivative, the column of N_,a one along a and the column of N_,ab of the Voigt
+ * pair (a, b) one along a and one along b (two along a for a = b), e.g. for nsd = 3 the column of N_,vw has (0, 1, 1).
+ * evalBasis forms each column as the product of the 1D derivatives of these orders.
+ */
+inline std::array<std::array<int, 3>, 10> derivativeOrdersOfColumns( int nsd )
+{
+    std::array<std::array<int, 3>, 10> orders{}; // zero: the column of N
+    for ( int a = 0; a < nsd; a++ ) {
+        orders[columnOfFirstDerivative( a )][a] = 1;
+    }
+    const IndexPair *paramPairs = voigtPairs( nsd );
+    for ( int p = 0; p < numberOfVoigtPairs( nsd ); p++ ) {
+        auto &order = orders[columnOfSecondDerivative( nsd, p )];
+        order[paramPairs[p].a]++;
+        order[paramPairs[p].b]++;
+    }
+    return orders;
+}
+
+/**
+ * Gradient of the function in row k of the basis with respect to the nCoords coordinates (the chain rule):
+ *     grad N = N_,a A^a,   i.e.   (grad N)_i = sum over the parameters a of N_,a (A^a)_i,
+ * with the dual basis A^a of evalGeometry (A^a . A_b = delta_ab). For a patch filling its space A^a = grad xi_a and
+ * this is the full gradient.
+ */
+inline void gradientOfFunction( const FloatMatrix &basis, int k, int nParams, int nCoords,
+    const std::array<std::array<double, 3>, 3> &dual, double gradN[3] )
+{
+    for ( int i = 0; i < nCoords; i++ ) {
+        double sum = 0.;
+        for ( int a = 0; a < nParams; a++ ) {
+            sum += basis( k, columnOfFirstDerivative( a ) ) * dual[a][i];
+        }
+        gradN[i] = sum;
+    }
+}
+} // namespace
+
+
+IntArray BSplineInterpolation::giveSpans( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    const auto *gw = dynamic_cast<const FEIIGAElementGeometryWrapper *>( &cellgeo );
+    if ( !gw ) {
+        OOFEM_ERROR( "the B-spline and NURBS interpolations need the geometry of an IGA element (FEIIGAElementGeometryWrapper)" );
+    }
+    if ( gw->knotSpan ) {
+        return *gw->knotSpan;
+    }
+    IntArray span( nsd );
+    for ( int a = 0; a < nsd; a++ ) {
+        span[a] = this->findSpan( numberOfControlPoints[a] - 1, degree[a], lcoords[a], knotVector[a] );
+    }
+    return span;
+}
+
+
+void BSplineInterpolation::evalBasis( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer,
+    IntArray &cps ) const
+{
+    if ( nder < 0 || nder > 2 ) {
+        OOFEM_ERROR( "parametric derivatives of order %d are not available (0, 1 or 2)", nder );
+    }
+    if ( nsd < 1 || nsd > 3 ) {
+        OOFEM_ERROR( "not implemented for nsd = %d", nsd );
+    }
+    IntArray span = this->giveSpans( lcoords, cellgeo );
+    this->giveKnotSpanBasisFuncMask( span, cps );
+
+    // derivatives of the 1D functions of each direction: ders[a](r, f) is the r-th derivative of the function f of the
+    // knot span in the direction a; dersBasisFuns gives them up to the degree, the higher ones vanish on the span
+    std::array<FloatMatrix, 3> ders;
+    std::array<int, 3> lastFunction = { 0, 0, 0 }; // the degree in the directions of the patch, 0 in the others (one pass)
+    for ( int a = 0; a < nsd; a++ ) {
+        lastFunction[a] = degree[a];
+        this->dersBasisFuns( std::min( nder, degree[a] ), lcoords[a], span[a], degree[a], knotVector[a], ders[a] );
+    }
+    auto der = [&ders]( int a, int r, int f ) { return r < ders[a].giveNumberOfRows() ? ders[a]( r, f ) : 0.; };
+
+    // the columns up to the order nder; the column c is the product of the 1D derivatives of the orders orders[c][a]
+    const int ncol    = numberOfColumns( nsd, nder );
+    const auto orders = derivativeOrdersOfColumns( nsd );
+
+    // the function k of the knot span is the tensor product N_ku(u) N_kv(v) N_kw(w) of the 1D functions, u fastest
+    // (the order of giveKnotSpanBasisFuncMask)
+    answer.resize( cps.giveSize(), ncol );
+    int k = 0;
+    for ( int kw = 0; kw <= lastFunction[2]; kw++ ) {
+        for ( int kv = 0; kv <= lastFunction[1]; kv++ ) {
+            for ( int ku = 0; ku <= lastFunction[0]; ku++ ) {
+                for ( int c = 0; c < ncol; c++ ) {
+                    double value = der( 0, orders[c][0], ku );
+                    if ( nsd >= 2 ) {
+                        value *= der( 1, orders[c][1], kv );
+                    }
+                    if ( nsd >= 3 ) {
+                        value *= der( 2, orders[c][2], kw );
+                    }
+                    answer( k, c ) = value;
+                }
+                k++;
+            }
+        }
+    }
+}
+
+
+void BSplineInterpolation::evalRationalBasis( FloatMatrix &basis, const IntArray &cps, const FloatArray &weights, int nsd, int nder )
+{
+    // W = sum w N and its derivatives (W > 0: positive weights, B-splines >= 0 summing to 1), and the rational
+    // functions R = w N / W with their derivatives from R W = w N. k is the function (row), a and b are parameters.
+    const int nFunctions = basis.giveNumberOfRows(), ncol = basis.giveNumberOfColumns(), nParamPairs = numberOfVoigtPairs( nsd );
+    double W[10] = { 0., 0., 0., 0., 0., 0., 0., 0., 0., 0. }; // W, W_,a, W_,ab in the columns of the basis
+    for ( int k = 0; k < nFunctions; k++ ) {
+        double w = weights.at( cps[k] );
+        for ( int c = 0; c < ncol; c++ ) {
+            W[c] += w * basis( k, c );
+        }
+    }
+    const IndexPair *paramPairs = voigtPairs( nsd );
+    for ( int k = 0; k < nFunctions; k++ ) {
+        double w     = weights.at( cps[k] );
+        double R     = w * basis( k, 0 ) / W[0];
+        double Ra[3] = { 0., 0., 0. }; // R_,a
+        if ( nder >= 1 ) {
+            for ( int a = 0; a < nsd; a++ ) {
+                const int ca = columnOfFirstDerivative( a );
+                Ra[a] = ( w * basis( k, ca ) - R * W[ca] ) / W[0];
+            }
+        }
+        if ( nder >= 2 ) {
+            for ( int p = 0; p < nParamPairs; p++ ) {
+                const int a = paramPairs[p].a, b = paramPairs[p].b;
+                const int ca = columnOfFirstDerivative( a ), cb = columnOfFirstDerivative( b ), cab = columnOfSecondDerivative( nsd, p );
+                basis( k, cab ) = ( w * basis( k, cab ) - Ra[a] * W[cb] - Ra[b] * W[ca] - R * W[cab] ) / W[0];
+            }
+        }
+        basis( k, 0 ) = R;
+        for ( int a = 0; nder >= 1 && a < nsd; a++ ) {
+            basis( k, columnOfFirstDerivative( a ) ) = Ra[a];
+        }
+    }
+}
+
+
+void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix &basis, const IntArray &cps, const FloatArray &lcoords,
+    const FEICellGeometry &cellgeo, PointGeometry &g ) const
+{
+    // A patch fills its space: as many coordinates as parameters. Copies of the member nsd: the compiler cannot exclude
+    // that a store into g changes a member of this object, so with the member in the loop bounds it would read it again
+    // in every iteration.
+    const int nParams = nsd, nCoords = nsd, nParamPairs = numberOfVoigtPairs( nParams );
+    for ( auto &v : g.tangent ) {
+        v = { 0., 0., 0. };
+    }
+    for ( auto &v : g.second ) {
+        v = { 0., 0., 0. };
+    }
+    for ( auto &v : g.dual ) {
+        v = { 0., 0., 0. };
+    }
+    g.measure = 0.;
+
+    // The tangents A_a = X_,a = sum_k N_k,a X_k and for nder = 2 the second derivatives X_,ab = sum_k N_k,ab X_k, summed
+    // over the functions k of the knot span with the coordinates X_k of their control points (component i).
+    for ( int k = 0; k < cps.giveSize(); k++ ) {
+        const auto &X = cellgeo.giveVertexCoordinates( cps[k] );
+        for ( int a = 0; a < nParams; a++ ) {
+            for ( int i = 0; i < nCoords; i++ ) {
+                g.tangent[a][i] += basis( k, columnOfFirstDerivative( a ) ) * X[i];
+            }
+        }
+        for ( int p = 0; nder >= 2 && p < nParamPairs; p++ ) {
+            for ( int i = 0; i < nCoords; i++ ) {
+                g.second[p][i] += basis( k, columnOfSecondDerivative( nParams, p ) ) * X[i];
+            }
+        }
+    }
+
+    // J_ai = X_i,a (the parameters in the rows, as giveJacobianMatrixAt), and A^a is column a of J^-1, i.e.
+    // sum_i J_bi (J^-1)_ia = delta_ba = A_b . A^a
+    FloatMatrix jacobian( nsd, nsd );
+    for ( int a = 0; a < nsd; a++ ) {
+        for ( int i = 0; i < nsd; i++ ) {
+            jacobian( a, i ) = g.tangent[a][i];
+        }
+    }
+    g.measure = jacobian.giveDeterminant();
+    if ( dual ) {
+        if ( !std::isfinite( g.measure ) || g.measure == 0. ) {
+            OOFEM_ERROR( "zero or non-finite Jacobian %g of the patch (coinciding control points?)", g.measure );
+        }
+        // Test linear dependence of the tangents independently of the coordinate and knot scales.
+        // If S is the diagonal matrix of row scales, (S^-1 J)^-1 = J^-1 S.
+        std::array<double, 3> rowScale{};
+        for ( int a = 0; a < nsd; a++ ) {
+            for ( int i = 0; i < nsd; i++ ) {
+                rowScale[a] = std::max( rowScale[a], std::abs( jacobian( a, i ) ) );
+            }
+            for ( int i = 0; i < nsd; i++ ) {
+                jacobian( a, i ) /= rowScale[a];
+            }
+        }
+        FloatMatrix inverse;
+        if ( std::abs( jacobian.giveDeterminant() ) < 1.e-10 || !inverse.beInverseOf( jacobian ) ) {
+            OOFEM_ERROR( "nearly linearly dependent tangents of the patch (det J = %g)", g.measure );
+        }
+        for ( int a = 0; a < nsd; a++ ) {
+            for ( int i = 0; i < nsd; i++ ) {
+                g.dual[a][i] = inverse( i, a ) / rowScale[a];
+                if ( !std::isfinite( g.dual[a][i] ) ) {
+                    OOFEM_ERROR( "non-finite reciprocal tangents of the patch (det J = %g)", g.measure );
+                }
+            }
+        }
+    }
+}
+
+
+void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    if ( nsd != 2 && nsd != 3 ) {
+        OOFEM_ERROR( "second derivatives with respect to the coordinates are implemented for 2 and 3 coordinates, not %d", nsd );
+    }
+    // the parametric derivatives N_,a and N_,ab of the functions of the knot span (rational for NURBS) and the geometry
+    // of the map at the point: the second derivatives X_,ab and the dual basis A^a
+    FloatMatrix basis;
+    IntArray cps;
+    PointGeometry g;
+    this->evalBasis( 2, lcoords, cellgeo, basis, cps );
+    this->evalGeometry( 2, true, basis, cps, lcoords, cellgeo, g );
+
+    // Derivation (a, b are parameters, i, j coordinates, a repeated parameter is summed over):
+    // differentiating N_,a = grad N . A_a (the chain rule with the tangent A_a = X_,a) once more along b gives
+    //     N_,ab = A_a . H A_b + grad N . X_,ab
+    // with the Hessian H of N, so its components in the tangent basis are
+    //     C_ab = A_a . H A_b = N_,ab - X_,ab . grad N
+    // and, with the dual basis (A^a . A_b = delta_ab),
+    //     H = C_ab A^a x A^b.
+    // C is symmetric, so the sum runs over the Voigt pairs (a, b) of the parameters, a mixed pair standing for both
+    // (a, b) and (b, a):
+    //     H = sum over the pairs of C_ab T_ab,   T_aa = A^a x A^a,   T_ab = A^a x A^b + A^b x A^a (a != b).
+    // The answer holds H_ij for the Voigt pairs (i, j) of the coordinates, without an engineering factor 2.
+    const int nParams = nsd, nCoords = nsd; // local copies of the member, see evalGeometry
+    const int nParamPairs = numberOfVoigtPairs( nParams ), nCoordPairs = numberOfVoigtPairs( nCoords );
+    const IndexPair *paramPairs = voigtPairs( nParams ), *coordPairs = voigtPairs( nCoords );
+
+    // T[p][q] = (T_ab)_ij for the parameter pair p = (a, b) and the coordinate pair q = (i, j); it depends only on the
+    // point, so it is computed once for all functions
+    double T[6][6];
+    for ( int p = 0; p < nParamPairs; p++ ) {
+        const auto &dualA = g.dual[paramPairs[p].a], &dualB = g.dual[paramPairs[p].b];
+        const bool mixed  = paramPairs[p].a != paramPairs[p].b;
+        for ( int q = 0; q < nCoordPairs; q++ ) {
+            const int i = coordPairs[q].a, j = coordPairs[q].b;
+            T[p][q]     = mixed ? dualA[i] * dualB[j] + dualB[i] * dualA[j] : dualA[i] * dualA[j];
+        }
+    }
+
+    // row k of the answer: the Hessian of the function N_k
+    const int nFunctions = basis.giveNumberOfRows();
+    answer.resize( nFunctions, nCoordPairs );
+    for ( int k = 0; k < nFunctions; k++ ) {
+        double gradN[3];
+        gradientOfFunction( basis, k, nParams, nCoords, g.dual, gradN );
+
+        // C_ab = N_,ab - X_,ab . grad N for the parameter pairs p = (a, b)
+        double C[6];
+        for ( int p = 0; p < nParamPairs; p++ ) {
+            double secondDotGrad = 0.; // X_,ab . grad N
+            for ( int i = 0; i < nCoords; i++ ) {
+                secondDotGrad += g.second[p][i] * gradN[i];
+            }
+            C[p] = basis( k, columnOfSecondDerivative( nParams, p ) ) - secondDotGrad;
+        }
+
+        // H_ij = sum over the parameter pairs of C_ab (T_ab)_ij
+        for ( int q = 0; q < nCoordPairs; q++ ) {
+            double sum = 0.;
+            for ( int p = 0; p < nParamPairs; p++ ) {
+                sum += C[p] * T[p][q];
+            }
+            answer( k, q ) = sum;
+        }
+    }
+}
+
+
+int BSplineInterpolation::giveMinimalContinuity( int dim ) const
+{
+    // the first and the last knot are the ends of the patch, the others are interior
+    const IntArray &mult = this->knotMultiplicity[dim - 1];
+    int maxInterior      = 0;
+    for ( int i = 2; i < mult.giveSize(); i++ ) {
+        maxInterior = std::max( maxInterior, mult.at( i ) );
+    }
+    return this->degree[dim - 1] - maxInterior;
 }
 } // end namespace oofem

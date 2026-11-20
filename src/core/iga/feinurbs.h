@@ -71,6 +71,10 @@ public:
     void giveJacobianMatrixAt(FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
 
     const char *giveClassName() const { return "NURBSInterpolation"; }
+
+protected:
+    /// The rational functions: the B-spline basis of BSplineInterpolation::evalBasis with evalRationalBasis (for evald2Ndx2).
+    void evalBasis(int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer, IntArray &cps) const override;
 };
 } // end namespace oofem
 #endif // feinurbs_h

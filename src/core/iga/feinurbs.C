@@ -57,6 +57,27 @@ NURBSInterpolation :: postInitialize(ParameterManager &pm, int elnum)
 {
     BSplineInterpolation :: postInitialize(pm, elnum);
     PM_ELEMENT_ERROR_IFNOTSET(pm, elnum, IPK_NURBSInterpolation_weights);
+    // evalRationalBasis needs one finite, positive weight per control point
+    int count = 1;
+    for ( int i = 0; i < nsd; i++ ) {
+        count *= numberOfControlPoints [ i ];
+    }
+    const std::string &keyword = IPK_NURBSInterpolation_weights.getName();
+    if ( weights.giveSize() != count ) {
+        throw ComponentInputException(keyword, ComponentInputException::ComponentType::ctElement, elnum, "the number of weights must equal the number of control points");
+    }
+    for ( double w : weights ) {
+        if ( !std::isfinite(w) || !( w > 0. ) ) {
+            throw ComponentInputException(keyword, ComponentInputException::ComponentType::ctElement, elnum, "weights must be finite and positive");
+        }
+    }
+}
+
+
+void NURBSInterpolation::evalBasis( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer, IntArray &cps ) const
+{
+    BSplineInterpolation::evalBasis( nder, lcoords, cellgeo, answer, cps );
+    evalRationalBasis( answer, cps, this->weights, nsd, nder );
 }
     
 void NURBSInterpolation :: evalN(FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const
