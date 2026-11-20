@@ -720,6 +720,32 @@ public:
     friend class StructuralCrossSection;
     friend class SimpleCrossSection;
     friend class LayeredCrossSection;
+
+    /**
+     * Second order stress A (27 components, conjugate to grad F) of a second gradient material, for the
+     * deformation gradient F (9 components) and grad F (27 components, grad F_ijk = dF_ij/dX_k in the order of
+     * StructuralElementEvaluator::computeGMatrixAt). Only materials with supportsSecondGradient implement it.
+     */
+    virtual FloatArrayF<27> giveSecondOrderStressVector_3d( const FloatArrayF<9> &reducedF, const FloatArrayF<27> &reducedG, GaussPoint *gp, TimeStep *tStep ) const
+    {
+        OOFEM_ERROR( "not implemented" );
+    }
+    /// Tangent dA/d(grad F) of a second gradient material, 27 x 27.
+    virtual FloatMatrixF<27, 27> give3dMaterialStiffnessMatrix_dAddF( MatResponseMode mode, GaussPoint *gp, TimeStep *tStep ) const
+    {
+        OOFEM_ERROR( "not implemented" );
+    }
+    /// Tangent dA/dF of a second gradient material, 27 x 9 (dP/d(grad F) is its transpose).
+    virtual FloatMatrixF<27, 9> give3dMaterialStiffnessMatrix_dAdF( MatResponseMode mode, GaussPoint *gp, TimeStep *tStep ) const
+    {
+        OOFEM_ERROR( "not implemented" );
+    }
+    /// Default implementation expands F to 3D and relies on giveSecondOrderStressVector_3d
+    virtual FloatArrayF<27> giveSecondOrderStressVector_PlaneStrain( const FloatArrayF<5> &vF, const FloatArrayF<27> &vG, GaussPoint *gp, TimeStep *tStep ) const;
+    /// Default implementation takes the columns 11, 22, 33, 12, 21 of give3dMaterialStiffnessMatrix_dAdF
+    virtual FloatMatrixF<27, 5> givePlaneStrainMaterialStiffnessMatrix_dAdF( MatResponseMode mode, GaussPoint *gp, TimeStep *tStep ) const;
+    /// The material needs the second gradient grad F (checked by StructuralElementEvaluator::setupEvaluator).
+    virtual bool supportsSecondGradient() const { return false; }
 };
 } // end namespace oofem
 #endif // structuralmaterial_h

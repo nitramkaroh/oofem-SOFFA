@@ -37,6 +37,12 @@
 
 #include "iga/iga.h"
 #include "matresponsemode.h"
+#include "paramkey.h"
+
+///@name Input fields for StructuralElementEvaluator
+//@{
+#define _IFT_StructuralElementEvaluator_nlgeoflag "nlgeo"
+//@}
 
 namespace oofem {
 /**
@@ -51,14 +57,27 @@ namespace oofem {
  *
  * StructuralElementEvaluator - base class of all structural elements
  * Individual elements supposed to be derived from StructuralElementEvaluator and IGAElement
+ *
+ * The integration rules are the knot spans (IGAIntegrationElement); the B, BH and G matrices have the columns
+ * of the nonzero basis functions of the span only and are assembled through giveIntegrationElementLocalCodeNumbers.
+ * nlgeo 0: small strains, stress from B u. nlgeo 1: total Lagrangian formulation with the first Piola-Kirchhoff
+ * stress P(F), F = I + BH u. A second gradient material, W(F, grad F), adds the third order stress A conjugate
+ * to grad F = G x (x the current positions of the control points); the internal forces are then
+ * int( BH^T P + G^T A ) dV (nlgeo 1 only).
+ * BH and G are computed here for all evaluators, from the first and second derivatives of the interpolation
+ * (computeBHmatrixAt, computeGMatrixAt); only the axisymmetric evaluators add their hoop terms.
  * @todo{Class is missing much documentation.}
  */
 class StructuralElementEvaluator
 {
 protected:
+    /// The material needs the second gradient (grad F) of the deformation, set by setupEvaluator.
+    bool hasSecondGradient = false;
     FloatMatrix rotationMatrix;
     /// Flag indicating if transformation matrix has been already computed
     int rotationMatrixDefined;
+    /// Flag indicating if geometrical nonlinearities apply (0 small strains, 1 first Piola-Kirchhoff), read by initializeFrom.
+    int nlGeometry = 0;
 
     StructuralElementEvaluator();
     virtual ~StructuralElementEvaluator() { }
@@ -107,11 +126,28 @@ protected:
 protected:
     virtual Element *giveElement() = 0;
 
+    /// The element provides the G matrix of a second gradient material (checked by setupEvaluator).
+    virtual bool supportsSecondGradient() const { return false; }
+
     /**
      * Computes the matrix for which the unknown field is obtained, typically [N1, 0, N2, 0, ...; 0, N1, 0, N2, ...].
      */
     virtual void computeNMatrixAt(FloatMatrix &answer, GaussPoint *gp) = 0;
     virtual void computeBMatrixAt(FloatMatrix &answer, GaussPoint *gp) = 0;
+    /**
+     * Displacement gradient matrix for nlgeo 1, H = BH u with the displacements u of the control points of the knot
+     * span: the gradients of the basis functions (evaldNdx of the interpolation) placed by assembleGradientMatrix.
+     * The rows are the components of F in the reduced form of the material mode of gp (9 in 3d, order 11, 22, 33,
+     * 23, 13, 12, 32, 31, 21). The same for all evaluators; the axisymmetric ones add the hoop stretch.
+     */
+    virtual void computeBHmatrixAt( GaussPoint *gp, FloatMatrix &answer );
+    /**
+     * Second gradient matrix, grad F = G x with the positions x of the control points of the knot span (27 rows):
+     * the second derivatives of the basis functions (evald2Ndx2 of the interpolation) placed by
+     * assembleSecondGradientMatrix. The component (i, j, k) = d F_ij / dX_k has the index 9 (k - 1) + v(i, j), v the
+     * 9 component order of F. The same for all evaluators; the axisymmetric ones add the hoop terms.
+     */
+    virtual void computeGMatrixAt( GaussPoint *gp, FloatMatrix &answer );
     virtual void computeStiffnessMatrix(FloatMatrix &answer, MatResponseMode rMode, TimeStep *tStep);
     virtual double computeVolumeAround(GaussPoint *gp) { return 0.; }
     virtual void giveInternalForcesVector(FloatArray &answer, TimeStep *tStep, bool useUpdatedGpRecord = false);
@@ -133,6 +169,17 @@ protected:
      */
     virtual void computeStressVector(FloatArray &answer, const FloatArray &strain, GaussPoint *gp, TimeStep *tStep) = 0;
     /**
+     * Computes the first Piola-Kirchhoff stress tensor on Voigt format, used for nlgeo 1 (total Lagrangian).
+     * This method computes the deformation gradient F and passes it on to the cross section which then asks
+     * for the stress from the material.
+     * @param answer Computed stress vector in Voigt form (a material may give all 9 components, see giveInternalForcesVector).
+     * @param gp Gauss point at which the stress is evaluated.
+     * @param tStep Time step.
+     */
+    virtual void computeFirstPKStressVector( FloatArray &answer, GaussPoint *gp, TimeStep *tStep );
+    /// Third order stress A (27 components) conjugate to grad F, for second gradient materials.
+    virtual void computeSecondOrderStressVector( FloatArray &answer, GaussPoint *gp, TimeStep *tStep );
+    /**
      * Computes constitutive matrix of receiver.
      * @param answer Constitutive matrix.
      * @param rMode Material response mode of answer.
@@ -147,7 +194,14 @@ protected:
      * @param gp Integration point for which constitutive matrix is computed.
      * @param tStep Time step.
      */
-    //    virtual void computeConstitutiveMatrix_dPdF_At(FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep) = 0;
+    virtual void computeConstitutiveMatrix_dPdF_At( FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep )
+    {
+        OOFEM_ERROR( "method not implemented for this element" );
+    }
+    /// dA/d(grad F), 27 x 27.
+    virtual void computeConstitutiveMatrix_dAddF_At( FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep );
+    /// dA/dF, 27 x (rows of BH); dP/d(grad F) is taken as its transpose.
+    virtual void computeConstitutiveMatrix_dAdF_At( FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep );
 
     /**
      * Optimized version, allowing to pass element displacements as parameter.
@@ -157,6 +211,51 @@ protected:
      * and pass this vector as parameter
      */
     void computeStrainVector(FloatArray &answer, GaussPoint *gp, TimeStep *tStep, FloatArray &u);
+
+    /**
+     * Computes the deformation gradient in Voigt form at the integration point gp and at time
+     * step tStep: the displacement gradient H = BH u plus the identity tensor, in the reduced form of the
+     * material mode (3d: 11, 22, 33, 23, 13, 12, 32, 31, 21; plane strain: 11, 22, 33, 12, 21;
+     * plane stress: 11, 22, 12, 21; 1d: 11).
+     *
+     * @param answer Deformation gradient vector
+     * @param gp Gauss point.
+     * @param tStep Time step.
+     */
+    virtual void computeDeformationGradientVector( FloatArray &answer, GaussPoint *gp, TimeStep *tStep );
+    /// grad F = G x (27 components, see computeGMatrixAt) with the current positions x = X + u of the control points of the knot span.
+    void computeGradientOfDeformationGradientVector( FloatArray &answer, GaussPoint *gp, TimeStep *tStep );
+    /**
+     * Reference coordinates of the control points of the knot span of gp, in the order of the local code
+     * numbers (giveIntegrationElementLocalCodeNumbers): for each nonzero basis function the coordinates of
+     * its displacement directions.
+     */
+    void giveSpanCoordinates( FloatArray &answer, GaussPoint *gp );
+    /// Total displacements of the control points of the knot span of gp, in the order of giveSpanCoordinates.
+    void giveSpanDisplacements( FloatArray &answer, GaussPoint *gp, TimeStep *tStep );
+    /// Stops with an error unless the radius r at gp (axisymmetric evaluators, axis x = 0) is positive and finite.
+    static void checkRadius( double r, GaussPoint *gp );
+    /// Reference radius (x coordinate) at gp for the axisymmetric evaluators, checked by checkRadius.
+    double computeRadiusAt( GaussPoint *gp );
+
+    /**
+     * Displacement gradient matrix (see computeBHmatrixAt) from the gradients dNdx of the nonzero basis functions of
+     * the knot span with respect to the coordinates, as given by FEInterpolation::evaldNdx (rows: basis functions;
+     * columns: the n = 2 or 3 coordinates, which are also the displacement directions):
+     * H_ij = d u_i / dX_j = sum_A u_Ai N_A,j, i.e. the row of F_ij has N_A,j in the column n A + i (i, j < n, zero
+     * based). Of the 9 components 11, 22, 33, 23, 13, 12, 32, 31, 21 the rows keep those of the material mode
+     * (StructuralMaterial::giveVoigtVectorMask): 11, 22, 12, 21 for plane stress, 11, 22, 33, 12, 21 for plane
+     * strain, all 9 in 3d. The components with the third direction of a plane problem stay zero.
+     */
+    static void assembleGradientMatrix( FloatMatrix &answer, const FloatMatrix &dNdx, MaterialMode mode );
+    /**
+     * Second gradient matrix (27 rows, see computeGMatrixAt) from the second derivatives d2Ndx2 of the nonzero
+     * basis functions of the knot span with respect to the coordinates, as given by FEInterpolation::evald2Ndx2
+     * (rows: basis functions; columns xx, yy, xy for n = 2 displacement directions, xx, yy, zz, yz, xz, xy for
+     * n = 3): d F_ij / dX_k = sum_A x_Ai N_A,jk, i.e. G(9 k + v(i, j), n A + i) = N_A,jk for i, j, k < n
+     * (zero based). The other rows (components with the third direction of a plane problem) are zero.
+     */
+    static void assembleSecondGradientMatrix( FloatMatrix &answer, const FloatMatrix &d2Ndx2 );
 
     /*
      * Assembles the code numbers of given integration element (sub-patch)
@@ -180,6 +279,20 @@ protected:
 #ifdef __OOFEG
     friend void drawIGAPatchDeformedGeometry(Element *elem, StructuralElementEvaluator *se, oofegGraphicContext &gc, TimeStep *tStep, UnknownType);
 #endif
+
+public:
+    static ParamKey IPK_StructuralElementEvaluator_nlgeoflag;
+    /// Reads nlgeo: 0 small strains (default), 1 first Piola-Kirchhoff (total Lagrangian); setupEvaluator rejects other values.
+    virtual void initializeFrom( const std::shared_ptr<InputRecord> &ir, int priority );
+    /// Returns nlgeo (0 small strains, 1 first Piola-Kirchhoff), like NLStructuralElement::giveGeometryMode.
+    int giveGeometryMode() const { return nlGeometry; }
+    /**
+     * Sets up the services of the evaluator which need the element and its material: checks nlgeo, decides
+     * whether the second gradient is used (hasSecondGradient) and stops with an error if only some integration
+     * points have a second gradient material or the element does not support it.
+     * Elements reading nlgeo call it from their postInitialize, after the base class one (integration rules must exist).
+     */
+    virtual void setupEvaluator();
 };
 } // end namespace oofem
 #endif //structuralelementevaluator_h

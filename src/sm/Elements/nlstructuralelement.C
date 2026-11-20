@@ -34,6 +34,7 @@
 
 #include "sm/Elements/nlstructuralelement.h"
 #include "sm/Materials/structuralms.h"
+#include "sm/Materials/structuralmaterial.h"
 #include "sm/CrossSections/structuralcrosssection.h"
 #include "feinterpol.h"
 #include "domain.h"
@@ -552,8 +553,19 @@ NLStructuralElement::checkConsistency()
 
     if ( this->nlGeometry != 0  &&  this->nlGeometry != 1 ) {
         OOFEM_ERROR("nlGeometry must be either 0 or 1 (%d not supported)", this->nlGeometry);
-    } else {
-        return 1;
     }
+
+    // A material with a second gradient (strain gradient or bending stiffness) needs grad F, which only the IGA
+    // elements with C1 continuity compute; on this element its gradient energy would be lost.
+    for ( auto &iRule : this->integrationRulesArray ) {
+        for ( GaussPoint *gp : *iRule ) {
+            auto *mat = dynamic_cast< StructuralMaterial * >( this->giveCrossSection()->giveMaterial(gp) );
+            if ( mat && mat->supportsSecondGradient() ) {
+                OOFEM_ERROR("element %d (%s): material %d (%s) needs the second gradient, which only IGA elements with C1 continuity provide",
+                            this->giveNumber(), this->giveClassName(), mat->giveNumber(), mat->giveClassName() );
+            }
+        }
+    }
+    return 1;
 }
 } // end namespace oofem

@@ -360,6 +360,20 @@ public:
 
     int checkConsistency() override = 0;
     bool isCharacteristicMtrxSymmetric(MatResponseMode mode) const override = 0;
+
+    /**
+     * Second order stress A (27 components, conjugate to grad F) of a second gradient material
+     * (StructuralMaterial::supportsSecondGradient). F is given in the reduced form of the material mode
+     * of gp (_3dMat or _PlaneStrain), grad F always with all 27 components.
+     */
+    FloatArray giveSecondOrderStresses( const FloatArray &reducedF, const FloatArray &vG, GaussPoint *gp, TimeStep *tStep ) const;
+    FloatArrayF<27> giveSecondOrderStress_3d( const FloatArrayF<9> &reducedF, const FloatArrayF<27> &reducedG, GaussPoint *gp, TimeStep *tStep ) const;
+    FloatArrayF<27> giveSecondOrderStress_PlaneStrain( const FloatArrayF<5> &reducedF, const FloatArrayF<27> &vG, GaussPoint *gp, TimeStep *tStep ) const;
+
+    /// Tangents of a second gradient material: dA/d(grad F) (27 x 27) and dA/dF (27 x 9, plane strain 27 x 5).
+    FloatMatrixF<27, 27> giveStiffnessMatrix_dAddF_3d( MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep ) const;
+    FloatMatrixF<27, 9> giveStiffnessMatrix_dAdF_3d( MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep ) const;
+    FloatMatrixF<27, 5> giveStiffnessMatrix_dAdF_PlaneStrain( MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep ) const;
 };
 } // end namespace oofem
 #endif // structuralcrosssection_h

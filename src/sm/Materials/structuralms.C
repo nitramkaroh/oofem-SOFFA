@@ -37,8 +37,26 @@
 #include "contextioerr.h"
 #include "sm/Elements/nlstructuralelement.h"
 #include "gausspoint.h"
+#include "sm/Elements/structuralelementevaluator.h"
 
 namespace oofem {
+namespace {
+/// Large deformations (nlgeo 1) at gp: an NLStructuralElement or an IGA element (StructuralElementEvaluator).
+bool isLargeDeformation( GaussPoint *gp )
+{
+    if ( !gp->giveIntegrationRule() ) {
+        return false; // a loose point, e.g. of StructuralMaterialEvaluator
+    }
+    if ( auto *el = dynamic_cast< NLStructuralElement * >( gp->giveElement() ) ) {
+        return el->giveGeometryMode() == 1;
+    }
+    if ( auto *ev = dynamic_cast< StructuralElementEvaluator * >( gp->giveElement() ) ) {
+        return ev->giveGeometryMode() == 1;
+    }
+    return false;
+}
+} // end anonymous namespace
+
 StructuralMaterialStatus :: StructuralMaterialStatus(GaussPoint *g) :
     MaterialStatus(g), strainVector(), stressVector(),
     tempStressVector(), tempStrainVector(), FVector(), tempFVector()
@@ -66,6 +84,16 @@ StructuralMaterialStatus :: StructuralMaterialStatus(GaussPoint *g) :
       }
     }
 
+    // IGA elements are not NLStructuralElements; their evaluator carries nlgeo
+    if ( StructuralElementEvaluator * ev = dynamic_cast< StructuralElementEvaluator * >( gp->giveElement() ) ) {
+        if ( ev->giveGeometryMode() == 1 ) { // if large def, initialize F and P
+            PVector.resize(9);
+            FVector.resize(9);
+            FVector.at(1) = FVector.at(2) = FVector.at(3) = 1.;
+            tempPVector = PVector;
+            tempFVector = FVector;
+        }
+    }
 }
 
 
@@ -79,10 +107,10 @@ void StructuralMaterialStatus :: printOutputAt(FILE *File, TimeStep *tStep) cons
     // cell is one, and it reaches a structural material through a term rather than through
     // StructuralElement. giveGeometryMode() is not virtual, so a static_cast here reads
     // nlGeometry at an offset past the end of such an object -- undefined, and on MSVC an
-    // access violation. Ask for the large-deformation mode the same way the constructor does,
-    // and treat anything that does not carry one as small deformation.
-    NLStructuralElement * el = dynamic_cast< NLStructuralElement * >( gp->giveElement() );
-    if ( el && el->giveGeometryMode() == 1) {
+    // access violation. Ask for the large-deformation mode the same way the constructor does
+    // (NLStructuralElement or the evaluator of an IGA element), and treat anything that does not
+    // carry one as small deformation.
+    if ( isLargeDeformation( gp ) ) {
       fprintf(File, "  F ");
       StructuralMaterial :: giveFullVectorFormF( helpVec, FVector, gp->giveMaterialMode() );
       for ( auto &var : helpVec ) {
