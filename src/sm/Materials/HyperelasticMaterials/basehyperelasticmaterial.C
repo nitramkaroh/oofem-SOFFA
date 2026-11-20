@@ -46,6 +46,10 @@ BaseHyperElasticMaterial::compute_dVolumetricEnergy_dF(const Tensor2_3d &F) cons
         auto J = F.compute_determinant();
         auto lnJ = log(J);
         dVolumetricEnergy_dF(i_3, j_3) =  K * lnJ / J * this->compute_dJ_dF(F)(i_3, j_3);
+    } else if ( VET_Type == VET_Quadratic ) {
+        // W(J) = K / 4 * ( J^2 - 1 ) - K / 2 * ln J
+        auto J = F.compute_determinant();
+        dVolumetricEnergy_dF(i_3, j_3) = K / 2 * ( J - 1. / J ) * this->compute_dJ_dF(F)(i_3, j_3);
     }
     return dVolumetricEnergy_dF;
 }
@@ -61,6 +65,9 @@ BaseHyperElasticMaterial::compute_d2VolumetricEnergy_dF2(const Tensor2_3d &F) co
         auto [ J, cofF ] = F.compute_determinant_and_cofactor();
         auto lnJ = log(J);
         d2VolumetricEnergy_dF2(i_3, j_3, k_3, l_3) =  K * ( 1. - lnJ ) / J / J * cofF(i_3, j_3) * cofF(k_3, l_3) + K * lnJ / J * F.compute_tensor_cross_product()(i_3, j_3, k_3, l_3);
+    } else if ( VET_Type == VET_Quadratic ) {
+        auto [ J, cofF ] = F.compute_determinant_and_cofactor();
+        d2VolumetricEnergy_dF2(i_3, j_3, k_3, l_3) = K / 2 * ( 1. + 1. / J / J ) * cofF(i_3, j_3) * cofF(k_3, l_3) + K / 2 * ( J - 1. / J ) * F.compute_tensor_cross_product()(i_3, j_3, k_3, l_3);
     }
     return d2VolumetricEnergy_dF2;
 }
@@ -73,6 +80,12 @@ BaseHyperElasticMaterial::initializeFrom(const std::shared_ptr<InputRecord> &ir)
 {
     // volumetric energy constant, usually bulk modulus
     IR_GIVE_FIELD(ir, K, _IFT_BaseHyperElasticMaterial_k);
-    //IR_GIVE_OPTIONAL_FIELD(ir, type, _IFT_BaseHyperElasticMaterial_type)
+    // volumetric energy type: 0 logarithmic (default), 1 quadratic
+    int type = VET_Type;
+    IR_GIVE_OPTIONAL_FIELD(ir, type, _IFT_BaseHyperElasticMaterial);
+    if ( type != VET_Logarithmic && type != VET_Quadratic ) {
+        throw ValueInputException(ir, _IFT_BaseHyperElasticMaterial, "must be 0 (logarithmic) or 1 (quadratic)");
+    }
+    VET_Type = ( VolumetricEnergyType ) type;
 }
 } // end namespace oofem

@@ -54,7 +54,7 @@ namespace oofem {
 /**
  * Abstract base class for hyperelastic materials
  * It provides calculation of first and second derivative of principal invariants of the left Cauchy green tensor with respect to deformation gradient
- * It provides calculation of volumetric energy(currently only a logarithmic form is supported)
+ * It provides calculation of volumetric energy (logarithmic by default, quadratic with the keyword type 1)
  * All the calculations are based on the core/tensor/tensoralgebra.h file which uses FTensor library
  * More to be added gradually
  * @author Martin Horak
@@ -66,12 +66,14 @@ protected:
     /**
      *  Type characterizing the volumetric energy of the hyperelastic material
      * Type 0: Logarithmic \f$W(J) = 0.5 * K * (ln J)^2 \f$
+     * Type 1: Quadratic \f$W(J) = K / 4 * (J^2 - 1) - K / 2 * ln J \f$
      * More types can be added ...
      *
      * @author Martin Horak
      **/
     enum VolumetricEnergyType {
-        VET_Logarithmic = 0
+        VET_Logarithmic = 0,
+        VET_Quadratic = 1
     };
     /// Bulk modulus
     double K = 0;
