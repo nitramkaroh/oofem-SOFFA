@@ -6,6 +6,8 @@ set (sm_element
     structural2delement.C
     structural3delement.C
     3D/space3delementevaluator.C
+    PlaneStrain/planestrainelementevaluator.C
+    Axisymmetry/axisymelementevaluator.C
     3D/lspace.C 
     3D/lspacebb.C
     3D/qspace.C 

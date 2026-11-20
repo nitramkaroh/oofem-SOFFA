@@ -154,7 +154,7 @@ IGAElement::initializeFinish ()
                 knotSpan.at(1) += knotMultiplicityU->at(ui);
 
                 integrationRulesArray [ indx ] = std::make_unique<IGAIntegrationElement>(indx, this, knotSpan);
-                integrationRulesArray [ indx ]->SetUpPointsOnSquare(numberOfGaussPoints, _PlaneStress); // HUHU _PlaneStress, rectangle
+                integrationRulesArray [ indx ]->SetUpPointsOnSquare(numberOfGaussPoints, this->giveMaterialMode()); // rectangle
 
                 // remap local subelement gp coordinates into knot span coordinates and update integration weight
                 for ( auto &gp: *integrationRulesArray [ indx ] ) {

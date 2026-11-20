@@ -256,6 +256,24 @@ protected:
      * (zero based). The other rows (components with the third direction of a plane problem) are zero.
      */
     static void assembleSecondGradientMatrix( FloatMatrix &answer, const FloatMatrix &d2Ndx2 );
+    /**
+     * Adds the hoop stretch of the axisymmetric displacement gradient at the reference radius R, H_33 = u_R / R
+     * (u_R = sum_A N_A u_AR): N_A / R in the row of F_33 (the third of the 9 component order) and the column 2 A of
+     * the radial dof of basis function A.
+     */
+    static void addAxisymmetricHoopStretch( FloatMatrix &answer, const FloatArray &N, double R );
+    /**
+     * Adds the hoop terms of the axisymmetric second gradient matrix at the reference radius R; the directions
+     * R, Z, theta are 0, 1, 2, the columns 2 A and 2 A + 1 belong to the radial and axial dofs of basis function A.
+     * N are the basis functions, dNdx their gradients (rows: basis functions, columns R, Z: the gradient in the
+     * cross section of a bulk element, the surface gradient along a meridian curve) and gradR the gradient of the
+     * reference radius (e_R in the bulk, t_R t along a meridian). With d = grad N_A and q = (d - N_A gradR / R) / R:
+     * d F_thth / dX_R = d F_thR / dX_th = q_R, d F_thth / dX_Z = d F_thZ / dX_th = q_Z,
+     * d F_Rth / dX_th = (d_R - N_A / R) / R for the radial dof and d F_Zth / dX_th = d_R / R for the axial dof.
+     * The terms come from the turning base vectors e_R, e_theta of the displacement field, not from the basis
+     * functions, so they belong here and not to the interpolation.
+     */
+    static void addAxisymmetricHoopTerms( FloatMatrix &answer, const FloatArray &N, const FloatMatrix &dNdx, const FloatArray &gradR, double R );
 
     /*
      * Assembles the code numbers of given integration element (sub-patch)

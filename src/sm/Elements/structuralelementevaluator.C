@@ -774,6 +774,31 @@ void StructuralElementEvaluator::assembleSecondGradientMatrix( FloatMatrix &answ
 }
 
 
+void StructuralElementEvaluator::addAxisymmetricHoopStretch( FloatMatrix &answer, const FloatArray &N, double R )
+{
+    // F_33 = 1 + u_R / R: the row of F_33 is the third one (zero based 2), the radial dof of basis function A the column 2 A
+    for ( int a = 0; a < N.giveSize(); a++ ) {
+        answer( 2, 2 * a ) += N[a] / R;
+    }
+}
+
+void StructuralElementEvaluator::addAxisymmetricHoopTerms( FloatMatrix &answer, const FloatArray &N, const FloatMatrix &dNdx, const FloatArray &gradR, double R )
+{
+    // zero based rows 9 k + v(i, j) of the components with theta (direction 2)
+    const int ththR = 2, ththZ = 11, thRth = 25, thZth = 24, Rthth = 22, Zthth = 21;
+    for ( int a = 0; a < N.giveSize(); a++ ) {
+        const double dR = dNdx( a, 0 ), dZ = dNdx( a, 1 );
+        const double qR = ( dR - N[a] * gradR[0] / R ) / R, qZ = ( dZ - N[a] * gradR[1] / R ) / R;
+        answer( ththR, 2 * a ) += qR;
+        answer( thRth, 2 * a ) += qR;
+        answer( ththZ, 2 * a ) += qZ;
+        answer( thZth, 2 * a ) += qZ;
+        answer( Rthth, 2 * a ) += ( dR - N[a] / R ) / R;
+        answer( Zthth, 2 * a + 1 ) += dR / R;
+    }
+}
+
+
 void StructuralElementEvaluator ::computeConstitutiveMatrix_dAddF_At( FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep )
 {
     answer = static_cast<StructuralCrossSection *>( this->giveElement()->giveCrossSection() )->giveStiffnessMatrix_dAddF_3d( rMode, gp, tStep );

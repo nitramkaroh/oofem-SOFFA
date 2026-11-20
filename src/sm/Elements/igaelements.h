@@ -41,6 +41,8 @@
 #include "iga/feitspline.h"
 #include "sm/Elements/PlaneStress/planestresselementevaluator.h"
 #include "sm/Elements/3D/space3delementevaluator.h"
+#include "sm/Elements/PlaneStrain/planestrainelementevaluator.h"
+#include "sm/Elements/Axisymmetry/axisymelementevaluator.h"
 #include "floatarray.h"
 #include "floatmatrix.h"
 #include "matresponsemode.h"
@@ -50,6 +52,8 @@
 #define _IFT_NURBSPlaneStressElement_Name "nurbsplanestresselement"
 #define _IFT_TSplinePlaneStressElement_Name "tsplineplanestresselement"
 #define _IFT_NURBSSpace3dElement_Name "nurbs3delement"
+#define _IFT_BsplinePlaneStrainElement_Name "bsplineplanestrainelement"
+#define _IFT_BsplineAxisymElement_Name "bsplineaxisymelement"
 
 namespace oofem {
 class BsplinePlaneStressElement : public IGAElement, public PlaneStressStructuralElementEvaluator
@@ -80,6 +84,8 @@ public:
     // definition & identification
     const char *giveInputRecordName() const override { return _IFT_BsplinePlaneStressElement_Name; }
     const char *giveClassName() const override { return "BsplinePlaneStressElement"; }
+    /// The integration points of IGAElement::initializeFinish take this mode.
+    MaterialMode giveMaterialMode() override { return _PlaneStress; }
 
 
 #ifdef __OOFEG
@@ -123,6 +129,8 @@ public:
     // definition & identification
     const char *giveInputRecordName() const override { return _IFT_NURBSPlaneStressElement_Name; }
     const char *giveClassName() const override { return "NURBSPlaneStressElement"; }
+    /// The integration points of IGAElement::initializeFinish take this mode.
+    MaterialMode giveMaterialMode() override { return _PlaneStress; }
 #ifdef __OOFEG
     //
     // Graphics output
@@ -222,6 +230,111 @@ public:
 
 protected:
     int giveNsd(const Element_Geometry_Type) override { return 3; }
+};
+
+
+/// B-spline patch in plane strain (two parametric directions, dofs u, v), see PlaneStrainStructuralElementEvaluator.
+class BsplinePlaneStrainElement : public IGAElement, public PlaneStrainStructuralElementEvaluator
+{
+protected:
+    BSplineInterpolation interpolation;
+
+public:
+    BsplinePlaneStrainElement( int n, Domain *aDomain );
+
+    void initializeFrom( const std::shared_ptr<InputRecord> &ir, int priority ) override;
+    void postInitialize() override { IGAElement :: postInitialize(); this->setupEvaluator(); }
+    int checkConsistency() override;
+
+    void giveCharacteristicMatrix( FloatMatrix &answer, CharType mtrx, TimeStep *tStep ) override
+    {
+        PlaneStrainStructuralElementEvaluator ::giveCharacteristicMatrix( answer, mtrx, tStep );
+    }
+    void giveCharacteristicVector( FloatArray &answer, CharType type, ValueModeType mode, TimeStep *t ) override
+    {
+        PlaneStrainStructuralElementEvaluator ::giveCharacteristicVector( answer, type, mode, t );
+    }
+
+    FEInterpolation *giveInterpolation() const override { return const_cast<BSplineInterpolation *>( &this->interpolation ); }
+    Element *giveElement() override { return this; }
+    void giveDofManDofIDMask( int inode, IntArray &answer ) const override
+    {
+        PlaneStrainStructuralElementEvaluator ::giveDofManDofIDMask( inode, answer );
+    }
+    int computeNumberOfDofs() override { return numberOfDofMans * 2; }
+    void updateInternalState( TimeStep *tStep ) override { PlaneStrainStructuralElementEvaluator ::updateInternalState( tStep ); }
+    // definition & identification
+    const char *giveInputRecordName() const override { return _IFT_BsplinePlaneStrainElement_Name; }
+    const char *giveClassName() const override { return "BsplinePlaneStrainElement"; }
+
+    /// The second gradient needs C1 continuity in both directions: degree >= 2 and interior knot multiplicities <= degree - 1.
+    bool supportsSecondGradient() const override
+    {
+        return this->interpolation.giveInterpolationOrder() >= 2 && this->interpolation.giveMinimalContinuity( 1 ) >= 1 &&
+               this->interpolation.giveMinimalContinuity( 2 ) >= 1;
+    }
+
+#ifdef __OOFEG
+    // Graphics output
+    void drawDeformedGeometry( oofegGraphicContext &gc, TimeStep *tStep, UnknownType ut ) override
+    {
+        drawIGAPatchDeformedGeometry( this, this, gc, tStep, ut );
+    }
+#endif
+
+    MaterialMode giveMaterialMode() override { return _PlaneStrain; }
+
+protected:
+    int giveNsd( const Element_Geometry_Type ) override { return 2; }
+};
+
+
+/// Axisymmetric B-spline patch (x the radius, y the axis), see AxisymStructuralElementEvaluator.
+class BsplineAxisymElement : public IGAElement, public AxisymStructuralElementEvaluator
+{
+protected:
+    BSplineInterpolation interpolation;
+
+public:
+    BsplineAxisymElement( int n, Domain *aDomain );
+
+    void initializeFrom( const std::shared_ptr<InputRecord> &ir, int priority ) override;
+    void postInitialize() override { IGAElement :: postInitialize(); this->setupEvaluator(); }
+    int checkConsistency() override;
+
+    void giveCharacteristicMatrix( FloatMatrix &answer, CharType mtrx, TimeStep *tStep ) override
+    {
+        AxisymStructuralElementEvaluator ::giveCharacteristicMatrix( answer, mtrx, tStep );
+    }
+    void giveCharacteristicVector( FloatArray &answer, CharType type, ValueModeType mode, TimeStep *t ) override
+    {
+        AxisymStructuralElementEvaluator ::giveCharacteristicVector( answer, type, mode, t );
+    }
+
+    FEInterpolation *giveInterpolation() const override { return const_cast<BSplineInterpolation *>( &this->interpolation ); }
+    Element *giveElement() override { return this; }
+    void giveDofManDofIDMask( int inode, IntArray &answer ) const override
+    {
+        AxisymStructuralElementEvaluator ::giveDofManDofIDMask( inode, answer );
+    }
+    int computeNumberOfDofs() override { return numberOfDofMans * 2; }
+    void updateInternalState( TimeStep *tStep ) override { AxisymStructuralElementEvaluator ::updateInternalState( tStep ); }
+    // definition & identification
+    const char *giveInputRecordName() const override { return _IFT_BsplineAxisymElement_Name; }
+    const char *giveClassName() const override { return "BsplineAxisymElement"; }
+
+    /// The material is evaluated in the full 3d mode (F with the hoop stretch F_33 = 1 + u / r).
+    MaterialMode giveMaterialMode() override { return _3dMat; }
+
+    /// The second gradient needs C1 continuity in both directions: degree >= 2 and interior knot multiplicities <= degree - 1.
+    bool supportsSecondGradient() const override
+    {
+        return this->interpolation.giveInterpolationOrder() >= 2 && this->interpolation.giveMinimalContinuity( 1 ) >= 1 &&
+               this->interpolation.giveMinimalContinuity( 2 ) >= 1;
+    }
+
+protected:
+    int giveNsd( const Element_Geometry_Type ) override { return 2; }
 };
 } // end namespace oofem
 #endif //igaelements_h

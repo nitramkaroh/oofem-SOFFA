@@ -57,6 +57,8 @@ REGISTER_Element(BsplinePlaneStressElement);
 REGISTER_Element(NURBSPlaneStressElement);
 REGISTER_Element(TSplinePlaneStressElement);
 REGISTER_Element(NURBSSpace3dElement);
+REGISTER_Element(BsplinePlaneStrainElement);
+REGISTER_Element(BsplineAxisymElement);
 
 
 BsplinePlaneStressElement :: BsplinePlaneStressElement(int n, Domain *aDomain) : IGAElement(n, aDomain), PlaneStressStructuralElementEvaluator(), interpolation(2) { }
@@ -122,6 +124,54 @@ int NURBSSpace3dElement :: checkConsistency()
     NURBSInterpolation *interpol = static_cast< NURBSInterpolation * >( this->giveInterpolation() );
     if ( giveNumberOfDofManagers() != interpol->giveNumberOfControlPoints(1) * interpol->giveNumberOfControlPoints(2) * interpol->giveNumberOfControlPoints(3) ) {
         OOFEM_WARNING("number of control points mismatch");
+        return 0;
+    }
+    return 1;
+}
+
+
+// B-spline plane strain
+BsplinePlaneStrainElement ::BsplinePlaneStrainElement( int n, Domain *aDomain ) :
+    IGAElement( n, aDomain ), PlaneStrainStructuralElementEvaluator(), interpolation( 2 ) {}
+
+
+void BsplinePlaneStrainElement ::initializeFrom( const std::shared_ptr<InputRecord> &ir, int priority )
+{
+    PlaneStrainStructuralElementEvaluator::initializeFrom( ir, priority );
+    IGAElement ::initializeFrom( ir, priority );
+}
+
+
+int BsplinePlaneStrainElement ::checkConsistency()
+{
+    // the nodes are the control points of the patch, n_u x n_v of them
+    BSplineInterpolation *interpol = static_cast<BSplineInterpolation *>( this->giveInterpolation() );
+    if ( giveNumberOfDofManagers() != interpol->giveNumberOfControlPoints( 1 ) * interpol->giveNumberOfControlPoints( 2 ) ) {
+        OOFEM_WARNING( "number of control points mismatch" );
+        return 0;
+    }
+    return 1;
+}
+
+
+// B-spline axisymmetric
+BsplineAxisymElement ::BsplineAxisymElement( int n, Domain *aDomain ) :
+    IGAElement( n, aDomain ), AxisymStructuralElementEvaluator(), interpolation( 2 ) {}
+
+
+void BsplineAxisymElement ::initializeFrom( const std::shared_ptr<InputRecord> &ir, int priority )
+{
+    AxisymStructuralElementEvaluator::initializeFrom( ir, priority );
+    IGAElement ::initializeFrom( ir, priority );
+}
+
+
+int BsplineAxisymElement ::checkConsistency()
+{
+    // the nodes are the control points of the patch, n_u x n_v of them
+    BSplineInterpolation *interpol = static_cast<BSplineInterpolation *>( this->giveInterpolation() );
+    if ( giveNumberOfDofManagers() != interpol->giveNumberOfControlPoints( 1 ) * interpol->giveNumberOfControlPoints( 2 ) ) {
+        OOFEM_WARNING( "number of control points mismatch" );
         return 0;
     }
     return 1;
