@@ -14,6 +14,8 @@
 #include "Tensor3_times_Tensor2_symmetric.hpp"
 #include "Tensor3_times_Tensor3.hpp"
 #include "Tensor3_times_generic.hpp"
+#include "Tensor3_times_Tensor1_outer.hpp"
+#include "Tensor3_times_Tensor3_single.hpp"
 
 namespace FTensor
 {
