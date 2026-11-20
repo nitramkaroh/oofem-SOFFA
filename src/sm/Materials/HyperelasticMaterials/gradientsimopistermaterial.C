@@ -1,0 +1,112 @@
+/*
+ *
+ *                 #####    #####   ######  ######  ###   ###
+ *               ##   ##  ##   ##  ##      ##      ## ### ##
+ *              ##   ##  ##   ##  ####    ####    ##  #  ##
+ *             ##   ##  ##   ##  ##      ##      ##     ##
+ *            ##   ##  ##   ##  ##      ##      ##     ##
+ *            #####    #####   ##      ######  ##     ##
+ *
+ *
+ *             OOFEM : Object Oriented Finite Element Code
+ *
+ *               Copyright (C) 1993 - 2025   Borek Patzak
+ *
+ *
+ *
+ *       Czech Technical University, Faculty of Civil Engineering,
+ *   Department of Structural Mechanics, 166 29 Prague, Czech Republic
+ *
+ *  This library is free software; you can redistribute it and/or
+ *  modify it under the terms of the GNU Lesser General Public
+ *  License as published by the Free Software Foundation; either
+ *  version 2.1 of the License, or (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ *  Lesser General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Lesser General Public
+ *  License along with this library; if not, write to the Free Software
+ *  Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+ */
+
+
+#include "gradientsimopistermaterial.h"
+#include "sm/Materials/gradientstructuralms.h"
+#include "floatmatrix.h"
+#include "floatarray.h"
+#include "classfactory.h"
+#include "tensor/tensor3.h"
+
+#include <cmath>
+
+namespace oofem {
+// Second gradient extension: the Simo-Pister energy plus 0.5 omega nabla F : nabla F
+
+REGISTER_Material( GradientSimoPisterMaterial );
+
+GradientSimoPisterMaterial::GradientSimoPisterMaterial( int n, Domain *d ) :
+    SimoPisterMaterial( n, d ),
+    omega( 0. )
+{
+}
+
+void GradientSimoPisterMaterial::initializeFrom( const std::shared_ptr<InputRecord> &ir )
+{
+    // Initialize standard Simo-Pister parameters
+    SimoPisterMaterial::initializeFrom( ir );
+
+    // Read the gradient penalty/stiffness parameter
+    IR_GIVE_OPTIONAL_FIELD( ir, omega, _IFT_GradientSimoPisterMaterial_omega );
+    if ( !( std::isfinite( omega ) && omega >= 0. ) ) {
+        throw ValueInputException( ir, _IFT_GradientSimoPisterMaterial_omega, "must be finite and >= 0" );
+    }
+}
+
+FloatArrayF<27>
+GradientSimoPisterMaterial::giveSecondOrderStressVector_3d( const FloatArrayF<9> &vF, const FloatArrayF<27> &vG, GaussPoint *gp, TimeStep *tStep ) const
+{
+    // vG is the gradient of F (nabla F).
+    // For W_grad = 0.5 * omega * (nabla F : nabla F), the conjugate stress A is simply omega * nabla F.
+
+    Tensor3_3d G( vG );
+    Tensor3_3d A;
+
+    A( i_3, j_3, k_3 ) = this->omega * G( i_3, j_3, k_3 );
+
+    auto vA = A.to_voigt_form_27();
+
+    // grad F is kept in the status
+    GradientStructuralMaterialStatus *status = static_cast<GradientStructuralMaterialStatus *>( this->giveStatus( gp ) );
+    if ( status ) {
+        status->letTempGVectorBe( vG );
+    }
+
+    return vA;
+}
+
+FloatMatrixF<27, 27>
+GradientSimoPisterMaterial::give3dMaterialStiffnessMatrix_dAddF( MatResponseMode mode, GaussPoint *gp, TimeStep *tStep ) const
+{
+    // The second-order stiffness dA/d(nabla F): A = omega nabla F, so dA_ijk/d(nabla F)_pqr = omega delta_ip delta_jq delta_kr.
+    // A and nabla F have the same 27 component order, so the matrix is omega times the 27 x 27 identity.
+    return this->omega * eye<27>();
+}
+
+FloatMatrixF<27, 9>
+GradientSimoPisterMaterial::give3dMaterialStiffnessMatrix_dAdF( MatResponseMode mode, GaussPoint *gp, TimeStep *tStep ) const
+{
+    // Mixed tangent stiffness dA/dF: A = omega nabla F does not depend on F, so it is zero.
+    return zero<27, 9>();
+}
+
+std::unique_ptr<MaterialStatus>
+GradientSimoPisterMaterial::CreateStatus( GaussPoint *gp ) const
+{
+    return std::make_unique<GradientStructuralMaterialStatus>( gp );
+}
+
+
+} // end namespace oofem
