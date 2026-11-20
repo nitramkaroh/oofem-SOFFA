@@ -36,6 +36,8 @@
 #include "floatmatrix.h"
 #include "floatarray.h"
 #include "classfactory.h"
+#include "domain.h"
+#include "function.h"
 
 
 namespace oofem {
@@ -53,7 +55,12 @@ SimoPisterMaterial::give3dMaterialStiffnessMatrix_dPdF(MatResponseMode mode, Gau
     Tensor2_3d F(vF);
     auto [ J, cofF ] = F.compute_determinant_and_cofactor();
     Tensor4_3d A;
-    A(i_3, j_3, k_3, l_3) = G * ( 0.5 * this->compute_d2I1_C_dF2(F)(i_3, j_3, k_3, l_3) + 1 / J / J * cofF(i_3, j_3) * cofF(k_3, l_3) - 1. / J * F.compute_tensor_cross_product()(i_3, j_3, k_3, l_3) )  + this->compute_d2VolumetricEnergy_dF2(F)(i_3, j_3, k_3, l_3);
+    // bulk_ltf scales the volumetric energy
+    double bulkMult = 1.;
+    if ( this->bulk_ltf != 0 ) {
+        bulkMult = domain->giveFunction(bulk_ltf)->evaluateAtTime(tStep->giveIntrinsicTime());
+    }
+    A(i_3, j_3, k_3, l_3) = G * ( 0.5 * this->compute_d2I1_C_dF2(F)(i_3, j_3, k_3, l_3) + 1 / J / J * cofF(i_3, j_3) * cofF(k_3, l_3) - 1. / J * F.compute_tensor_cross_product()(i_3, j_3, k_3, l_3) )  + bulkMult * this->compute_d2VolumetricEnergy_dF2(F)(i_3, j_3, k_3, l_3);
     return A.to_voigt_form();
 }
 
@@ -66,7 +73,12 @@ SimoPisterMaterial::giveFirstPKStressVector_3d(const FloatArrayF< 9 > &vF, Gauss
     Tensor2_3d F(vF), P;
     auto [ J, cofF ] = F.compute_determinant_and_cofactor();
     // compute the first Piola-Kirchhoff
-    P(i_3, j_3) =  G * ( 0.5 * this->compute_dI1_C_dF(F)(i_3, j_3) - 1. / J * cofF(i_3, j_3) ) + this->compute_dVolumetricEnergy_dF(F)(i_3, j_3);
+    // bulk_ltf scales the volumetric energy
+    double bulkMult = 1.;
+    if ( this->bulk_ltf != 0 ) {
+        bulkMult = domain->giveFunction(bulk_ltf)->evaluateAtTime(tStep->giveIntrinsicTime());
+    }
+    P(i_3, j_3) =  G * ( 0.5 * this->compute_dI1_C_dF(F)(i_3, j_3) - 1. / J * cofF(i_3, j_3) ) + bulkMult * this->compute_dVolumetricEnergy_dF(F)(i_3, j_3);
     auto vP = P.to_voigt_form();
     // update gp
     status->letTempFVectorBe(vF);
@@ -89,5 +101,16 @@ SimoPisterMaterial::initializeFrom(const std::shared_ptr<InputRecord> &ir)
     StructuralMaterial::initializeFrom(ir);
     BaseHyperElasticMaterial::initializeFrom(ir);
     IR_GIVE_FIELD(ir, G, _IFT_SimoPisterMaterial_g);
+    IR_GIVE_OPTIONAL_FIELD(ir, bulk_ltf, _IFT_SimoPisterMaterial_bulkLTF);
+}
+
+
+int
+SimoPisterMaterial::checkConsistency()
+{
+    if ( this->bulk_ltf < 0 || this->bulk_ltf > this->domain->giveNumberOfFunctions() ) {
+        OOFEM_ERROR("material %d (%s): bulk_ltf %d is not a defined function", this->giveNumber(), this->giveClassName(), this->bulk_ltf);
+    }
+    return StructuralMaterial::checkConsistency();
 }
 } // end namespace oofem

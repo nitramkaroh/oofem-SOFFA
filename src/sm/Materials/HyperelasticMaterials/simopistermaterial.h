@@ -45,6 +45,7 @@
 //@{
 #define _IFT_SimoPisterMaterial_Name "simopistermat"
 #define _IFT_SimoPisterMaterial_g "g"
+#define _IFT_SimoPisterMaterial_bulkLTF "bulk_ltf"
 //@}
 
 namespace oofem {
@@ -71,11 +72,14 @@ class SimoPisterMaterial : public StructuralMaterial, public BaseHyperElasticMat
 {
 protected:
     double G = 0.; ///< Shear modulus.
+    int bulk_ltf = 0; ///< Time function scaling the volumetric energy U(J) (keyword bulk_ltf, 0: none).
 
 public:
     SimoPisterMaterial(int n, Domain *d);
 
     void initializeFrom(const std::shared_ptr<InputRecord> &ir) override;
+    /// Checks that bulk_ltf is a defined function (functions are read after the materials).
+    int checkConsistency() override;
 
     /** Undeformed isotropic Young modulus used by contact auto-penalty.
      *  For the Simo-Pister energy, K is the small-strain Lame parameter
