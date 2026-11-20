@@ -80,7 +80,6 @@ public:
     // definition & identification
     const char *giveInputRecordName() const override { return _IFT_BsplinePlaneStressElement_Name; }
     const char *giveClassName() const override { return "BsplinePlaneStressElement"; }
-    Element_Geometry_Type giveGeometryType() const override {return EGT_unknown;}
 
 
 #ifdef __OOFEG
@@ -124,7 +123,6 @@ public:
     // definition & identification
     const char *giveInputRecordName() const override { return _IFT_NURBSPlaneStressElement_Name; }
     const char *giveClassName() const override { return "NURBSPlaneStressElement"; }
-    Element_Geometry_Type giveGeometryType() const override {return EGT_unknown;}
 #ifdef __OOFEG
     //
     // Graphics output

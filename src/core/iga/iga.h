@@ -39,10 +39,13 @@
 #include "intarray.h"
 #include "feinterpol.h"
 #include "gaussintegrationrule.h"
+#include "vtkxmlexportmodule.h"
+#include "internalstatetype.h"
 
 ///@name Input fields for IGAElement
 //@{
 #define _IFT_IGAElement_KnotSpanParallelMode "knotspanparmode"
+#define _IFT_IGAElement_numberOfExportPoints "numexp" ///< VTK export points per knot span and direction (optional, default 2, at least 2).
 //@}
 
 namespace oofem {
@@ -81,15 +84,27 @@ public:
         knotSpan(std::move(knotSpan)) { }
     const IntArray *giveKnotSpan() override { return & this->knotSpan; }
     void setKnotSpan1(const IntArray &src) { this->knotSpan = src; }
+
+    /**
+     * Creates floor(sqrt(nPoints))^2 points on a square with zero coordinates and weights,
+     * to be placed by the caller (the VTK export points of IGAElement).
+     * @return Number of created points.
+     */
+    int SetUpDummyPointsOnSquare(int nPoints, MaterialMode mode);
 };
 
 
 /**
  * Implements base IGAElement, supposed to be a parent class of all elements with B-spline or NURBS based interpolation.
  */
-class OOFEM_EXPORT IGAElement : public Element
+class OOFEM_EXPORT IGAElement : public Element, public VTKXMLExportModuleElementInterface
 {
 protected:
+    /// VTK export points, one rule per nonzero knot span (patches with two parametric directions only).
+    std::vector< std::unique_ptr< IGAIntegrationElement > > ExportIntegrationRulesArray;
+    /// Number of export points per knot span and parametric direction (numexp).
+    int numExportPoints = 2;
+    static ParamKey IPK_IGAElement_numberOfExportPoints;
 #ifdef __MPI_PARALLEL_MODE
     static ParamKey IPK_IGAElement_knotSpanParallelMode;
     IntArray knotSpanParallelMode;
@@ -100,6 +115,27 @@ public:
     void initializeFinish() override;
     /// The IGA interpolations need FEIIGAElementGeometryWrapper (Element's version passes FEIElementGeometryWrapper).
     int computeGlobalCoordinates(Coordinates &answer, const FloatArray &lcoords) override;
+
+    /// Element and the VTK export interface both declare it, so the IGAElement code needs this override; the elements give their own names.
+    const char *giveClassName() const override { return "IGAElement"; }
+    /// Composite geometry, exported by giveCompositeExportData.
+    Element_Geometry_Type giveGeometryType() const override { return EGT_Composite; }
+    Interface *giveInterface(InterfaceType it) override;
+    /**
+     * VTK export of a patch with two parametric directions sampled at the export points: numexp points per
+     * knot span and parametric direction, u index fastest, giving (numexp - 1)^2 quads per knot span. The
+     * positions and DisplacementVector (padded to 3 components) are interpolated from the control points of
+     * the span. The internal variables come from giveExportPointValue; a variable the element does not
+     * export is written as zeros, and cell variables are not computed (zeros), as for other elements
+     * without them. Other primary variables stop with an error.
+     */
+    void giveCompositeExportData(std::vector< ExportRegion > &vtkPieces, IntArray &primaryVarsToExport, IntArray &internalVarsToExport, IntArray cellVarsToExport, TimeStep *tStep) override;
+    /**
+     * Value of the internal variable type at the export point gp of the knot span ir (index into the export
+     * rules), as written to the VTK file (tensors as 9 components, row by row).
+     * @return false if the element does not export the variable (the default for all).
+     */
+    virtual bool giveExportPointValue(FloatArray &answer, InternalStateType type, GaussPoint *gp, int ir, TimeStep *tStep) { return false; }
 
 #ifdef __MPI_PARALLEL_MODE
     elementParallelMode giveKnotSpanParallelMode(int) const override;

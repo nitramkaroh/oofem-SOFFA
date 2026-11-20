@@ -41,6 +41,9 @@
 #include "feitspline.h"
 #include "parametermanager.h"
 #include "paramkey.h"
+#include "dofmanager.h"
+#include "unknowntype.h"
+#include "cltypes.h"
 
 
 #ifdef __OOFEG
@@ -51,9 +54,28 @@
 
 namespace oofem {
 
+ParamKey IGAElement::IPK_IGAElement_numberOfExportPoints(_IFT_IGAElement_numberOfExportPoints);
 #ifdef __MPI_PARALLEL_MODE
 ParamKey IGAElement::IPK_IGAElement_knotSpanParallelMode(_IFT_IGAElement_KnotSpanParallelMode);
 #endif
+
+
+int IGAIntegrationElement :: SetUpDummyPointsOnSquare(int nPoints, MaterialMode mode)
+{
+    int nPoints_xi1 = ( int ) floor( sqrt( double ( nPoints ) ) );
+    int nPoints_xi2 = nPoints_xi1;
+    this->gaussPoints.resize( nPoints_xi1 * nPoints_xi2 );
+    int count = 0;
+    for ( int i = 1; i <= nPoints_xi1; i++ ) {
+        for ( int j = 1; j <= nPoints_xi2; j++ ) {
+            this->gaussPoints [ count ] = new GaussPoint(this, count + 1, Vec2(0., 0.), 0., mode);
+            count++;
+        }
+    }
+
+    this->intdomain = _Square;
+    return this->giveNumberOfIntegrationPoints();
+}
 
 
 void IGAElement :: initializeFrom(const std::shared_ptr<InputRecord> &ir, int priority)
@@ -61,6 +83,7 @@ void IGAElement :: initializeFrom(const std::shared_ptr<InputRecord> &ir, int pr
     ParameterManager &ppm = domain->elementPPM;
     Element :: initializeFrom(ir, priority); // read nodes , material, cross section
     this->giveInterpolation()->initializeFrom(ir, ppm, this->number, priority); // read geometry
+    PM_UPDATE_PARAMETER(numExportPoints, ppm, ir, this->number, IPK_IGAElement_numberOfExportPoints, priority);
 #ifdef __MPI_PARALLEL_MODE
     PM_UPDATE_PARAMETER(knotSpanParallelMode, ppm, ir, this->number, IPK_IGAElement_knotSpanParallelMode, priority);
 #endif
@@ -123,6 +146,38 @@ IGAElement::initializeFinish ()
                     newgpcoords.at(2) = knotValuesV->at(vi) + dv * ( gpcoords.at(2) / 2.0 + 0.5 );
                     gp->setNaturalCoordinates(newgpcoords);
                     gp->setWeight(gp->giveWeight() / 4.0 * du * dv);
+                }
+
+                indx++;
+            }
+        }
+
+        // VTK export points: one IGAIntegrationElement per nonzero knot span with numexp equidistant points
+        // per parametric direction (including the span ends), u index running fastest; 3D patches have none
+        if ( numExportPoints < 2 ) {
+            throw ComponentInputException(IPK_IGAElement_numberOfExportPoints.getName(), ComponentInputException::ComponentType::ctElement, this->number, "at least 2 export points per knot span are required");
+        }
+        ExportIntegrationRulesArray.resize( numberOfIntegrationRules );
+        indx = 0;
+        knotSpan.at(2) = -1;
+        for ( int vi = 1; vi <= numberOfKnotSpansV; vi++ ) {
+            double dv = knotValuesV->at(vi + 1) - knotValuesV->at(vi);
+            knotSpan.at(2) += knotMultiplicityV->at(vi);
+
+            knotSpan.at(1) = -1;
+            for ( int ui = 1; ui <= numberOfKnotSpansU; ui++ ) {
+                double du = knotValuesU->at(ui + 1) - knotValuesU->at(ui);
+                knotSpan.at(1) += knotMultiplicityU->at(ui);
+
+                ExportIntegrationRulesArray [ indx ] = std::make_unique<IGAIntegrationElement>(indx, this, knotSpan);
+                ExportIntegrationRulesArray [ indx ]->SetUpDummyPointsOnSquare(numExportPoints * numExportPoints, this->giveMaterialMode());
+
+                int count = 0;
+                for ( auto &gp: *ExportIntegrationRulesArray [ indx ] ) {
+                    newgpcoords.at(1) = knotValuesU->at(ui) + du / ( numExportPoints - 1 ) * ( count % numExportPoints );
+                    newgpcoords.at(2) = knotValuesV->at(vi) + dv / ( numExportPoints - 1 ) * ( count / numExportPoints );
+                    gp->setNaturalCoordinates(newgpcoords);
+                    count++;
                 }
 
                 indx++;
@@ -220,6 +275,103 @@ int IGAElement :: computeGlobalCoordinates(Coordinates &answer, const FloatArray
     // lcoords are patch parameters; without a given knot span the interpolation finds it
     this->giveInterpolation()->local2global(answer, lcoords, FEIIGAElementGeometryWrapper(this));
     return 1;
+}
+
+
+Interface *IGAElement :: giveInterface(InterfaceType it)
+{
+    if ( it == VTKXMLExportModuleElementInterfaceType ) {
+        return static_cast< VTKXMLExportModuleElementInterface * >( this );
+    }
+    return Element :: giveInterface(it);
+}
+
+
+void IGAElement :: giveCompositeExportData(std::vector< ExportRegion > &vtkPieces, IntArray &primaryVarsToExport, IntArray &internalVarsToExport, IntArray cellVarsToExport, TimeStep *tStep)
+{
+    if ( this->ExportIntegrationRulesArray.empty() ) {
+        OOFEM_ERROR("element %d (%s) has no VTK export points (only patches with two parametric directions have them)",
+                    this->giveNumber(), this->giveClassName() );
+    }
+    for ( int type : primaryVarsToExport ) {
+        if ( type != DisplacementVector ) {
+            OOFEM_ERROR("element %d (%s): the VTK export supports only the primary variable DisplacementVector, not %s",
+                        this->giveNumber(), this->giveClassName(), __UnknownTypeToString( ( UnknownType ) type ) );
+        }
+    }
+
+    const int n = this->numExportPoints;
+    const int numSpans = ( int ) this->ExportIntegrationRulesArray.size();
+    const int numPoints = n * n * numSpans;
+    const int numCells = ( n - 1 ) * ( n - 1 ) * numSpans;
+
+    vtkPieces.resize(1);
+    ExportRegion &piece = vtkPieces [ 0 ];
+    piece.setNumberOfNodes(numPoints);
+    piece.setNumberOfCells(numCells);
+    piece.setNumberOfPrimaryVarsToExport(primaryVarsToExport, numPoints);
+    piece.setNumberOfInternalVarsToExport(internalVarsToExport, numPoints);
+    // the export cells have no values of their own; the writer pads the empty cell variables with zeros
+    piece.setNumberOfCellVarsToExport(cellVarsToExport, numCells);
+
+    // cells: VTK_QUAD (9) of the n x n grid of points of each span
+    int cell = 1, offset = 0;
+    for ( int s = 0; s < numSpans; s++ ) {
+        for ( int j = 0; j < n - 1; j++ ) {
+            for ( int i = 0; i < n - 1; i++ ) {
+                const int p = s * n * n + j * n + i + 1;
+                IntArray nodes = { p, p + 1, p + n + 1, p + n };
+                offset += 4;
+                piece.setConnectivity(cell, nodes);
+                piece.setOffset(cell, offset);
+                piece.setCellType(cell, 9);
+                cell++;
+            }
+        }
+    }
+
+    // points: position and displacements interpolated from the control points of the knot span,
+    // in the directions of the dofs of the element (u, v in the xy plane)
+    IntArray dofMask;
+    this->giveDofManDofIDMask(1, dofMask);
+    const int ncomp = dofMask.giveSize(); // D_u, D_v are 1, 2
+    const bool exportDisplacement = primaryVarsToExport.giveSize() > 0;
+    FEInterpolation *interp = this->giveInterpolation();
+    int point = 1;
+    for ( int s = 0; s < numSpans; s++ ) {
+        IGAIntegrationElement *rule = this->ExportIntegrationRulesArray [ s ].get();
+        IntArray mask;
+        interp->giveKnotSpanBasisFuncMask(* rule->giveKnotSpan(), mask);
+        for ( GaussPoint *gp : * rule ) {
+            FloatArray N, X(ncomp), u(3), nodeU;
+            interp->evalN(N, gp->giveNaturalCoordinates(), FEIIGAElementGeometryWrapper(this, rule->giveKnotSpan() ) );
+            for ( int k = 1; k <= mask.giveSize(); k++ ) {
+                const auto &coords = this->giveNode(mask.at(k) )->giveCoordinates();
+                for ( int i = 1; i <= ncomp; i++ ) {
+                    X.at(i) += N.at(k) * coords.at(i);
+                }
+                if ( exportDisplacement ) {
+                    this->giveDofManager(mask.at(k) )->giveUnknownVector(nodeU, dofMask, VM_Total, tStep);
+                    for ( int i = 1; i <= ncomp; i++ ) {
+                        u.at(i) += N.at(k) * nodeU.at(i);
+                    }
+                }
+            }
+            piece.setNodeCoords(point, X);
+            if ( exportDisplacement ) {
+                piece.setPrimaryVarInNode(DisplacementVector, point, u);
+            }
+            for ( int type : internalVarsToExport ) {
+                FloatArray value;
+                if ( !this->giveExportPointValue(value, ( InternalStateType ) type, gp, s, tStep) ) {
+                    // not exported by the element: zeros, as the export does for other elements without the variable
+                    value.resize( giveInternalStateTypeSize( giveInternalStateValueType( ( InternalStateType ) type ) ) );
+                }
+                piece.setInternalVarInNode( ( InternalStateType ) type, point, value );
+            }
+            point++;
+        }
+    }
 }
 
 
