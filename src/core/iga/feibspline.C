@@ -41,6 +41,7 @@
 #include "paramkey.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace oofem {
 
@@ -878,7 +879,7 @@ inline std::array<std::array<int, 3>, 10> derivativeOrdersOfColumns( int nsd )
  * Gradient of the function in row k of the basis with respect to the nCoords coordinates (the chain rule):
  *     grad N = N_,a A^a,   i.e.   (grad N)_i = sum over the parameters a of N_,a (A^a)_i,
  * with the dual basis A^a of evalGeometry (A^a . A_b = delta_ab). For a patch filling its space A^a = grad xi_a and
- * this is the full gradient.
+ * this is the full gradient; for a curve or a surface in space it is the tangential (surface) gradient.
  */
 inline void gradientOfFunction( const FloatMatrix &basis, int k, int nParams, int nCoords,
     const std::array<std::array<double, 3>, 3> &dual, double gradN[3] )
@@ -1002,10 +1003,8 @@ void BSplineInterpolation::evalRationalBasis( FloatMatrix &basis, const IntArray
 void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix &basis, const IntArray &cps, const FloatArray &lcoords,
     const FEICellGeometry &cellgeo, PointGeometry &g ) const
 {
-    // A patch fills its space: as many coordinates as parameters. Copies of the member nsd: the compiler cannot exclude
-    // that a store into g changes a member of this object, so with the member in the loop bounds it would read it again
-    // in every iteration.
-    const int nParams = nsd, nCoords = nsd, nParamPairs = numberOfVoigtPairs( nParams );
+    // local copies of the members nsd and ncoords, used as loop bounds
+    const int nParams = nsd, nCoords = ncoords, nParamPairs = numberOfVoigtPairs( nParams );
     for ( auto &v : g.tangent ) {
         v = { 0., 0., 0. };
     }
@@ -1033,50 +1032,68 @@ void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix 
         }
     }
 
-    // J_ai = X_i,a (the parameters in the rows, as giveJacobianMatrixAt), and A^a is column a of J^-1, i.e.
-    // sum_i J_bi (J^-1)_ia = delta_ba = A_b . A^a
-    FloatMatrix jacobian( nsd, nsd );
-    for ( int a = 0; a < nsd; a++ ) {
-        for ( int i = 0; i < nsd; i++ ) {
-            jacobian( a, i ) = g.tangent[a][i];
-        }
-    }
-    g.measure = jacobian.giveDeterminant();
-    if ( dual ) {
-        if ( !std::isfinite( g.measure ) || g.measure == 0. ) {
-            OOFEM_ERROR( "zero or non-finite Jacobian %g of the patch (coinciding control points?)", g.measure );
-        }
-        // Test linear dependence of the tangents independently of the coordinate and knot scales.
-        // If S is the diagonal matrix of row scales, (S^-1 J)^-1 = J^-1 S.
-        std::array<double, 3> rowScale{};
+    if ( ncoords == nsd ) {
+        // patch filling its space: J_ai = X_i,a (the parameters in the rows, as giveJacobianMatrixAt), and A^a is column
+        // a of J^-1, i.e. sum_i J_bi (J^-1)_ia = delta_ba = A_b . A^a
+        FloatMatrix jacobian( nsd, nsd );
         for ( int a = 0; a < nsd; a++ ) {
             for ( int i = 0; i < nsd; i++ ) {
-                rowScale[a] = std::max( rowScale[a], std::abs( jacobian( a, i ) ) );
-            }
-            for ( int i = 0; i < nsd; i++ ) {
-                jacobian( a, i ) /= rowScale[a];
+                jacobian( a, i ) = g.tangent[a][i];
             }
         }
-        FloatMatrix inverse;
-        if ( std::abs( jacobian.giveDeterminant() ) < 1.e-10 || !inverse.beInverseOf( jacobian ) ) {
-            OOFEM_ERROR( "nearly linearly dependent tangents of the patch (det J = %g)", g.measure );
-        }
-        for ( int a = 0; a < nsd; a++ ) {
-            for ( int i = 0; i < nsd; i++ ) {
-                g.dual[a][i] = inverse( i, a ) / rowScale[a];
-                if ( !std::isfinite( g.dual[a][i] ) ) {
-                    OOFEM_ERROR( "non-finite reciprocal tangents of the patch (det J = %g)", g.measure );
+        g.measure = jacobian.giveDeterminant();
+        if ( dual ) {
+            if ( !std::isfinite( g.measure ) || g.measure == 0. ) {
+                OOFEM_ERROR( "zero or non-finite Jacobian %g of the patch (coinciding control points?)", g.measure );
+            }
+            // Test linear dependence of the tangents independently of the coordinate and knot scales.
+            // If S is the diagonal matrix of row scales, (S^-1 J)^-1 = J^-1 S.
+            std::array<double, 3> rowScale{};
+            for ( int a = 0; a < nsd; a++ ) {
+                for ( int i = 0; i < nsd; i++ ) {
+                    rowScale[a] = std::max( rowScale[a], std::abs( jacobian( a, i ) ) );
+                }
+                for ( int i = 0; i < nsd; i++ ) {
+                    jacobian( a, i ) /= rowScale[a];
+                }
+            }
+            FloatMatrix inverse;
+            if ( std::abs( jacobian.giveDeterminant() ) < 1.e-10 || !inverse.beInverseOf( jacobian ) ) {
+                OOFEM_ERROR( "nearly linearly dependent tangents of the patch (det J = %g)", g.measure );
+            }
+            for ( int a = 0; a < nsd; a++ ) {
+                for ( int i = 0; i < nsd; i++ ) {
+                    g.dual[a][i] = inverse( i, a ) / rowScale[a];
+                    if ( !std::isfinite( g.dual[a][i] ) ) {
+                        OOFEM_ERROR( "non-finite reciprocal tangents of the patch (det J = %g)", g.measure );
+                    }
                 }
             }
         }
+    } else if ( nsd == 1 && ncoords == 2 ) {
+        // curve in the xy plane: |X_,xi|^2 and its inverse enter the formulas, a normal double keeps both finite and positive
+        const auto &a = g.tangent[0];
+        double gg     = a[0] * a[0] + a[1] * a[1];
+        if ( !std::isnormal( gg ) ) {
+            OOFEM_ERROR( "degenerate curve at xi = %g (knot span %d): |X,xi|^2 = %g (coinciding control points?)", lcoords[0],
+                this->giveSpans( lcoords, cellgeo )[0], gg );
+        }
+        g.measure = sqrt( gg );
+        if ( dual ) {
+            // A^1 = g^11 X_,xi with the inverse (contravariant) metric coefficient g^11 = 1 / |X_,xi|^2
+            double gInv = 1. / gg;
+            g.dual[0]   = { a[0] * gInv, a[1] * gInv, 0. };
+        }
+    } else {
+        OOFEM_ERROR( "no geometry for %d parameters and %d coordinates", nsd, ncoords );
     }
 }
 
 
 void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    if ( nsd != 2 && nsd != 3 ) {
-        OOFEM_ERROR( "second derivatives with respect to the coordinates are implemented for 2 and 3 coordinates, not %d", nsd );
+    if ( ncoords != 2 && ncoords != 3 ) {
+        OOFEM_ERROR( "second derivatives with respect to the coordinates are implemented for 2 and 3 coordinates, not %d", ncoords );
     }
     // the parametric derivatives N_,a and N_,ab of the functions of the knot span (rational for NURBS) and the geometry
     // of the map at the point: the second derivatives X_,ab and the dual basis A^a
@@ -1096,8 +1113,9 @@ void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lc
     // C is symmetric, so the sum runs over the Voigt pairs (a, b) of the parameters, a mixed pair standing for both
     // (a, b) and (b, a):
     //     H = sum over the pairs of C_ab T_ab,   T_aa = A^a x A^a,   T_ab = A^a x A^b + A^b x A^a (a != b).
-    // The answer holds H_ij for the Voigt pairs (i, j) of the coordinates, without an engineering factor 2.
-    const int nParams = nsd, nCoords = nsd; // local copies of the member, see evalGeometry
+    // The answer holds H_ij for the Voigt pairs (i, j) of the coordinates, without an engineering factor 2. For a curve
+    // (or a surface) in space H is the tangential (covariant) Hessian, see the header.
+    const int nParams = nsd, nCoords = ncoords; // local copies of the members, see evalGeometry
     const int nParamPairs = numberOfVoigtPairs( nParams ), nCoordPairs = numberOfVoigtPairs( nCoords );
     const IndexPair *paramPairs = voigtPairs( nParams ), *coordPairs = voigtPairs( nCoords );
 
@@ -1142,6 +1160,70 @@ void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lc
 }
 
 
+void BSplineInterpolation::evalNFromBasis( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    FloatMatrix basis;
+    IntArray cps;
+    this->evalBasis( 0, lcoords, cellgeo, basis, cps );
+    answer.resize( basis.giveNumberOfRows() );
+    for ( int k = 0; k < basis.giveNumberOfRows(); k++ ) {
+        answer[k] = basis( k, 0 );
+    }
+}
+
+
+double BSplineInterpolation::evaldNdxFromBasis( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    // the parametric derivatives N_,a of the functions of the knot span (rational for NURBS) and the dual basis A^a
+    FloatMatrix basis;
+    IntArray cps;
+    PointGeometry g;
+    this->evalBasis( 1, lcoords, cellgeo, basis, cps );
+    this->evalGeometry( 1, true, basis, cps, lcoords, cellgeo, g );
+
+    // row k of the answer: grad N_k = N_k,a A^a (gradientOfFunction)
+    const int nFunctions = basis.giveNumberOfRows(), nCoords = ncoords; // local copy of the member, see evalGeometry
+    answer.resize( nFunctions, nCoords );
+    for ( int k = 0; k < nFunctions; k++ ) {
+        double gradN[3];
+        gradientOfFunction( basis, k, nsd, nCoords, g.dual, gradN );
+        for ( int i = 0; i < nCoords; i++ ) {
+            answer( k, i ) = gradN[i];
+        }
+    }
+    return g.measure;
+}
+
+
+void BSplineInterpolation::local2globalFromBasis( Coordinates &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    FloatMatrix basis;
+    IntArray cps;
+    this->evalBasis( 0, lcoords, cellgeo, basis, cps );
+
+    // X = sum_k N_k X_k over the functions k of the knot span; the coordinates beyond ncoords stay zero
+    const int nCoords = ncoords; // local copy of the member, see evalGeometry
+    answer = Coordinates();
+    for ( int k = 0; k < cps.giveSize(); k++ ) {
+        const auto &X = cellgeo.giveVertexCoordinates( cps[k] );
+        for ( int i = 0; i < nCoords; i++ ) {
+            answer[i] += basis( k, 0 ) * X[i];
+        }
+    }
+}
+
+
+double BSplineInterpolation::giveTransformationJacobianFromBasis( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    FloatMatrix basis;
+    IntArray cps;
+    PointGeometry g;
+    this->evalBasis( 1, lcoords, cellgeo, basis, cps );
+    this->evalGeometry( 1, false, basis, cps, lcoords, cellgeo, g );
+    return g.measure;
+}
+
+
 int BSplineInterpolation::giveMinimalContinuity( int dim ) const
 {
     // the first and the last knot are the ends of the patch, the others are interior
@@ -1151,5 +1233,46 @@ int BSplineInterpolation::giveMinimalContinuity( int dim ) const
         maxInterior = std::max( maxInterior, mult.at( i ) );
     }
     return this->degree[dim - 1] - maxInterior;
+}
+
+
+///////////////////////
+// BSpline2dLineInterpolation
+
+void BSpline2dLineInterpolation::postInitialize( ParameterManager &pm, int elnum )
+{
+    BSplineInterpolation::postInitialize( pm, elnum );
+    if ( this->degree[0] < 1 ) {
+        throw ComponentInputException( IPK_BSplineInterpolation_degree.getName(), ComponentInputException::ComponentType::ctElement, elnum, "a curve needs degree >= 1" );
+    }
+}
+
+
+void BSpline2dLineInterpolation::giveJacobianMatrixAt( FloatMatrix &jacobian, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    jacobian.resize( 1, 1 );
+    jacobian.at( 1, 1 ) = this->giveTransformationJacobian( lcoords, cellgeo ); // |X_,xi|
+}
+
+
+double BSpline2dLineInterpolation::evalCurveNormal( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    FloatMatrix basis;
+    IntArray cps;
+    PointGeometry g;
+    this->evalBasis( 1, lcoords, cellgeo, basis, cps );
+    this->evalGeometry( 1, false, basis, cps, lcoords, cellgeo, g );
+
+    // the tangent rotated clockwise in the xy plane
+    answer = Vec2( g.tangent[0][1], -g.tangent[0][0] );
+    return answer.normalize_giveNorm(); // |X_,xi|
+}
+
+
+double BSpline2dLineInterpolation::boundaryEvalNormal( FloatArray &answer, int boundary, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    double J = this->evalCurveNormal( answer, lcoords, cellgeo );
+    answer.resizeWithValues( 3 ); // zero third component: the curve lies in the xy plane
+    return J;
 }
 } // end namespace oofem

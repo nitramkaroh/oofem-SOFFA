@@ -125,7 +125,38 @@ IGAElement::initializeFinish ()
     // generate individual IntegrationElements; one for each nonzero knot span
     int nsd = this->giveNsd(this->giveGeometryType());
     if ( nsd == 1 ) {
-        //HUHU
+        int numberOfKnotSpansU = this->giveInterpolation()->giveNumberOfKnotSpans(1);
+#ifdef __MPI_PARALLEL_MODE
+        numberOfKnotSpans = numberOfKnotSpansU;
+#endif
+        const IntArray *knotMultiplicityU = this->giveInterpolation()->giveKnotMultiplicity(1);
+        const FloatArray *knotValuesU = this->giveInterpolation()->giveKnotValues(1);
+
+        FloatArray newgpcoords(1);
+        IntArray knotSpan(1);
+
+        integrationRulesArray.resize( numberOfKnotSpansU );
+
+        // knot span of the rule: zero based index of the last copy of the distinct knot ui in the knot vector
+        knotSpan.at(1) = -1;
+        for ( int ui = 1; ui <= numberOfKnotSpansU; ui++ ) {
+            double du = knotValuesU->at(ui + 1) - knotValuesU->at(ui);
+            knotSpan.at(1) += knotMultiplicityU->at(ui);
+
+            integrationRulesArray [ indx ] = std::make_unique<IGAIntegrationElement>(indx, this, knotSpan);
+            integrationRulesArray [ indx ]->SetUpPointsOnLine(numberOfGaussPoints, this->giveMaterialMode());
+
+            // remap the Gauss points on <-1, 1> onto the knot span and update the integration weight
+            for ( auto &gp: *integrationRulesArray [ indx ] ) {
+                const FloatArray &gpcoords = gp->giveNaturalCoordinates();
+
+                newgpcoords.at(1) = knotValuesU->at(ui) + du * ( gpcoords.at(1) / 2.0 + 0.5 );
+                gp->setNaturalCoordinates(newgpcoords);
+                gp->setWeight(gp->giveWeight() / 2.0 * du);
+            }
+
+            indx++;
+        }
     } else if ( nsd == 2 ) {
         int numberOfKnotSpansU = this->giveInterpolation()->giveNumberOfKnotSpans(1);
         int numberOfKnotSpansV = this->giveInterpolation()->giveNumberOfKnotSpans(2);
