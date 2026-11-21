@@ -4,6 +4,19 @@
 #   both with numexp 3: the numbers of points and cells, the cell types, offsets and connectivity, and at
 #   every export point the position (exact geometry) and the displacement, which must equal the linear field
 #   (0.1 x, -0.2 y) prescribed at all control points;
+# - a two-span quadratic surface curve (bsplineplanestrainsurfaceelement) and a bilinear plane strain patch
+#   (bsplineplanestrainelement), numexp 3, under the rigid translation (0.1, -0.2): the numbers of points and
+#   cells, the cell types (VTK_LINE for the curve), the end positions and the displacement at every point;
+# - a bilinear B-spline surface in space (bspline3dsurfaceelement, numexp 3) in an inclined plane under the
+#   rigid translation (0.1, -0.2, 0.3): the positions with z (first, middle and last point) and the
+#   displacement with the w component at every export point;
+# - the curvature tensor of a bending curve is written row by row (11 12 13 21 22 23 31 32 33): the inclined
+#   curve has K12 = K21 (components 2 and 4) nonzero and the out-of-plane components zero (the Voigt order
+#   11 22 33 23 13 12 32 31 21 would put K22 at component 2 and K23 = 0 at component 4); the curvature of a
+#   bending surface in space (biquadratic parabolic cylinder z = 0.8 x^2, rigidly translated, and rigidly rotated
+#   by 90 degrees about z, which gives a nonzero displacement gradient; K is referential, so the same) equals the
+#   analytic one at all 9 export points; the curvature of a membrane material stops with an error (only the
+#   bending materials compute it);
 # - internal and cell variables that the elements do not export are written as zeros;
 # - a primary variable other than DisplacementVector and numexp < 2 stop with an error.
 # The inputs are generated into a temporary directory, so nothing is written to tests/regression/sm.
@@ -127,20 +140,22 @@ run_failed() {
 }
 
 # Checks the complete topology arrays, including their lengths: empty arrays must not pass vacuously.
-# $1 case, $2 .vtu file, $3 points, $4 cells (VTK_QUAD, type 9, 4 vertices each).
+# $1 case, $2 .vtu file, $3 points, $4 cells, optional $5 VTK cell type and $6 vertices per cell (default VTK_QUAD,
+# type 9, 4 vertices each).
 check_topology() {
+    local type=${5:-9} vertices=${6:-4}
     grep -q "NumberOfPoints=\"$3\" NumberOfCells=\"$4\"" "$2" || fail "$1: expected $3 points and $4 cells"
     array "$2" 'Name="types"' |
-        awk -v n="$4" '$0 !~ /^[0-9]+$/ || $1 != 9 { bad = 1 } END { exit bad || NR != n }' ||
-        fail "$1: expected $4 cell types equal to 9"
+        awk -v n="$4" -v t="$type" '$0 !~ /^[0-9]+$/ || $1 != t { bad = 1 } END { exit bad || NR != n }' ||
+        fail "$1: expected $4 cell types equal to $type"
     array "$2" 'Name="offsets"' |
-        awk -v n="$4" '$0 !~ /^[0-9]+$/ || $1 != NR * 4 { bad = 1 } END { exit bad || NR != n }' ||
+        awk -v n="$4" -v k="$vertices" '$0 !~ /^[0-9]+$/ || $1 != NR * k { bad = 1 } END { exit bad || NR != n }' ||
         fail "$1: invalid cell offsets"
     array "$2" 'Name="connectivity"' |
-        awk -v n="$3" -v c="$4" '
+        awk -v n="$3" -v c="$4" -v k="$vertices" '
             $0 !~ /^[0-9]+$/ || $1 < 0 || $1 >= n { bad = 1 }
-            { cell = int((NR - 1) / 4); if ( seen[cell, $1]++ ) bad = 1 }
-            END { exit bad || NR != c * 4 }' || fail "$1: invalid cell connectivity"
+            { cell = int((NR - 1) / k); if ( seen[cell, $1]++ ) bad = 1 }
+            END { exit bad || NR != c * k }' || fail "$1: invalid cell connectivity"
 }
 
 # Case $1 (geometry $2: bspline or nurbs) must write $3 points and $4 cells, every point at its exact position
@@ -215,5 +230,257 @@ expect_error temperature 'supports only the primary variable DisplacementVector'
 
 write_input numexp1 "$VTK_DISP" "${BSPLINE/numexp 3/numexp 1}" "$BSPLINE_NODES" "$BSPLINE_BCS" "$BSPLINE_SETS"
 expect_error numexp1 'at least 2 export points per knot span are required'
+
+# IGA surface elements (a curve, a surface in space) and a plane strain patch, all control points rigidly translated.
+CURVE='bsplineplanestrainsurfaceelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 2 nlgeo 1 numexp 3'
+CURVE_NODES='node 1 coords 2 0.0 0.0
+node 2 coords 2 0.3 0.5
+node 3 coords 2 0.7 0.6
+node 4 coords 2 1.0 0.0'
+PATCH='bsplineplanestrainelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 2 0 1 knotvectorv 2 0 1 degree 2 1 1 nip 4 nlgeo 0 numexp 3'
+PATCH_NODES='node 1 coords 2 0.0 0.0
+node 2 coords 2 1.0 0.0
+node 3 coords 2 0.0 1.0
+node 4 coords 2 1.0 1.0'
+# the plane z = 0.5 x + 0.25 y
+SURFACE3D='bspline3dsurfaceelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 2 0 1 knotvectorv 2 0 1 degree 2 1 1 nip 4 nlgeo 1 numexp 3'
+SURFACE3D_NODES='node 1 coords 3 0.0 0.0 0.0
+node 2 coords 3 1.0 0.0 0.5
+node 3 coords 3 0.0 1.0 0.25
+node 4 coords 3 1.0 1.0 0.75'
+# The parabolic cylinder z = c x^2 with c = 0.8 over the unit square, exact as a biquadratic B-spline surface
+# (x = xi, y = eta); its curvature is K = -2 c / s^5 (1, 0, 2 c x) x (1, 0, 2 c x) with s = sqrt(1 + 4 c^2 x^2).
+CYLINDER3D='bspline3dsurfaceelement 1 nodes 9 1 2 3 4 5 6 7 8 9 crosssect 1 knotvectoru 2 0 1 knotvectorv 2 0 1 degree 2 2 2 nip 9 nlgeo 1 numexp 3'
+CYLINDER3D_NODES='node 1 coords 3 0.0 0.0 0.0
+node 2 coords 3 0.5 0.0 0.0
+node 3 coords 3 1.0 0.0 0.8
+node 4 coords 3 0.0 0.5 0.0
+node 5 coords 3 0.5 0.5 0.0
+node 6 coords 3 1.0 0.5 0.8
+node 7 coords 3 0.0 1.0 0.0
+node 8 coords 3 0.5 1.0 0.0
+node 9 coords 3 1.0 1.0 0.8'
+SURFACE_CS='simplesurfacecs 1 thick 1.0 material 1'
+BENDING='surfacebendingmat 1 gamma 0.5 omega 1.0 d 1.0'
+MEMBRANE='surfacemembranemat 1 gamma 0.5 d 1.0'
+BULK="simplecs 1 thick 1.0 material 1
+isole 1 d 1.0 e 1.0 n 0.2 talpha 0.0"
+
+# $1 case name, $2 vtkxml record, $3 element record, $4 cross section and material records, $5 node records;
+# all nodes translated by (0.1, -0.2), solved by StaticStructural (the surface elements need nlgeo 1).
+write_rigid_input() {
+    nodes=$(printf '%s\n' "$5" | grep -c '^node')
+    cat > "$1.in" <<EOF
+$1.out
+IGA VTK export check (generated by iga-vtk-export.sh)
+StaticStructural nsteps 1 deltat 1.0 rtolv 1.e-11 maxiter 10 nmodules 1
+$2
+domain 2dPlaneStress
+OutputManager tstep_all dofman_all
+ndofman $nodes nelem 1 ncrosssect 1 nmat 1 nbc 2 nic 0 nltf 1 nset 1
+$5
+$3
+$4
+BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.1 set 1
+BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 -0.2 set 1
+ConstantFunction 1 f(t) 1.0
+Set 1 nodes $nodes $(seq -s ' ' 1 "$nodes")
+EOF
+}
+
+# The same for a surface in space: domain 3d and all nodes translated by (0.1, -0.2, 0.3).
+write_rigid_input_3d() {
+    nodes=$(printf '%s\n' "$5" | grep -c '^node')
+    cat > "$1.in" <<EOF
+$1.out
+IGA VTK export check (generated by iga-vtk-export.sh)
+StaticStructural nsteps 1 deltat 1.0 rtolv 1.e-11 maxiter 10 nmodules 1
+$2
+domain 3d
+OutputManager tstep_all dofman_all
+ndofman $nodes nelem 1 ncrosssect 1 nmat 1 nbc 3 nic 0 nltf 1 nset 1
+$5
+$3
+$4
+BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.1 set 1
+BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 -0.2 set 1
+BoundaryCondition 3 loadTimeFunction 1 dofs 1 3 values 1 0.3 set 1
+ConstantFunction 1 f(t) 1.0
+Set 1 nodes $nodes $(seq -s ' ' 1 "$nodes")
+EOF
+}
+
+# As write_rigid_input_3d, but every node is rotated by 90 degrees about the z axis, u = (-x - y, x - y, 0).
+write_rotated_input_3d() {
+    nodes=$(printf '%s\n' "$5" | grep -c '^node')
+    {
+        cat <<EOF
+$1.out
+IGA VTK export check (generated by iga-vtk-export.sh)
+StaticStructural nsteps 1 deltat 1.0 rtolv 1.e-11 maxiter 10 nmodules 1
+$2
+domain 3d
+OutputManager tstep_all dofman_all
+ndofman $nodes nelem 1 ncrosssect 1 nmat 1 nbc $((3 * nodes)) nic 0 nltf 1 nset $nodes
+$5
+$3
+$4
+EOF
+        printf '%s\n' "$5" | awk '$1 == "node" {
+            n = $2; x = $5; y = $6
+            printf "BoundaryCondition %d loadTimeFunction 1 dofs 1 1 values 1 %.17g set %d\n", 3 * n - 2, -x - y, n
+            printf "BoundaryCondition %d loadTimeFunction 1 dofs 1 2 values 1 %.17g set %d\n", 3 * n - 1, x - y, n
+            printf "BoundaryCondition %d loadTimeFunction 1 dofs 1 3 values 1 0 set %d\n", 3 * n, n
+        }'
+        echo 'ConstantFunction 1 f(t) 1.0'
+        printf '%s\n' "$5" | awk '$1 == "node" { printf "Set %d nodes 1 %d\n", $2, $2 }'
+    } > "$1.in"
+}
+
+# Case $1 must write $2 points and $3 cells of the VTK type $4 (3 VTK_LINE, 9 VTK_QUAD), the first point at ($5, $6),
+# the last at ($7, $8), and the displacement (0.1, -0.2, 0) at every point.
+check_geometry() {
+    vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
+    vertices=4
+    [ "$4" -eq 3 ] && vertices=2
+    check_topology "$1" "$vtu" "$2" "$3" "$4" "$vertices"
+    point_array "$vtu" |
+        awk -v n="$2" -v x1="$5" -v y1="$6" -v xn="$7" -v yn="$8" -v num="$NUMBER" '
+            $0 !~ num { bad = 1 }
+            { c[NR] = $1 }
+            END {
+                if ( bad || NR != 3 * n ) exit 1
+                d = (c[1] - x1)^2 + (c[2] - y1)^2 + c[3]^2 + (c[3*n-2] - xn)^2 + (c[3*n-1] - yn)^2 + c[3*n]^2
+                exit d > 1e-20
+            }' || { fail "$1: positions of the first or last point"; return; }
+    array "$vtu" 'Name="DisplacementVector"' |
+        awk -v n="$2" -v num="$NUMBER" '
+            $0 !~ num { bad = 1 }
+            { e = (NR % 3 == 1) ? 0.1 : (NR % 3 == 2) ? -0.2 : 0.; if ( ($1 - e)^2 > 1e-24 ) bad = 1 }
+            END { exit bad || NR != 3 * n }' || { fail "$1: displacement differs from (0.1, -0.2, 0)"; return; }
+    echo "OK   $1: $2 points, $3 cells, positions and displacements"
+}
+
+# Case $1 (a surface in space, 3 x 3 export points) must write 9 points and 4 quads, the first point at ($2, $3, $4),
+# the middle one at ($5, $6, $7), the last at ($8, $9, ${10}), and the displacement (0.1, -0.2, 0.3) at every point.
+check_geometry_3d() {
+    vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
+    check_topology "$1" "$vtu" 9 4
+    point_array "$vtu" |
+        awk -v x1="$2" -v y1="$3" -v z1="$4" -v xm="$5" -v ym="$6" -v zm="$7" -v xn="$8" -v yn="$9" -v zn="${10}" -v num="$NUMBER" '
+            $0 !~ num { bad = 1 }
+            { c[NR] = $1 }
+            END {
+                if ( bad || NR != 27 ) exit 1
+                d = (c[1] - x1)^2 + (c[2] - y1)^2 + (c[3] - z1)^2 + (c[13] - xm)^2 + (c[14] - ym)^2 + (c[15] - zm)^2
+                d += (c[25] - xn)^2 + (c[26] - yn)^2 + (c[27] - zn)^2
+                exit d > 1e-20
+            }' || { fail "$1: positions of the first, middle or last point"; return; }
+    array "$vtu" 'Name="DisplacementVector"' |
+        awk -v num="$NUMBER" '
+            $0 !~ num { bad = 1 }
+            { e = (NR % 3 == 1) ? 0.1 : (NR % 3 == 2) ? -0.2 : 0.3; if ( ($1 - e)^2 > 1e-24 ) bad = 1 }
+            END { exit bad || NR != 27 }' || { fail "$1: displacement differs from (0.1, -0.2, 0.3)"; return; }
+    echo "OK   $1: 9 points, 4 cells, positions with z and displacements with w"
+}
+
+# The curvature of the curve case $1 ($2 points, 4 lines) must have 9 components per point, row by row, symmetric
+# in the plane of the curve and zero out of it, and K12 nonzero somewhere (the curve is inclined).
+check_curvature() {
+    vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
+    check_topology "$1" "$vtu" "$2" 4 3 2
+    array "$vtu" 'Name="IST_CurvatureTensor"' |
+        awk -v n="$2" -v num="$NUMBER" '
+            $0 !~ num { bad = 1 }
+            { k[(NR - 1) % 9 + 1] = $1 }
+            NR % 9 == 0 {
+                if ( (k[2] - k[4])^2 > 1e-24 ) bad = 1                              # K12 = K21
+                if ( k[3]^2 + k[6]^2 + k[7]^2 + k[8]^2 + k[9]^2 > 1e-24 ) bad = 1  # no out-of-plane part
+                if ( k[2]^2 > 1e-6 ) inclined = 1                                   # K12 != 0 somewhere
+            }
+            END { exit bad || !inclined || NR != 9 * n }' || { fail "$1: curvature tensor is not written row by row"; return; }
+    echo "OK   $1: curvature written row by row"
+}
+
+# The curvature of case $1 (the parabolic cylinder, 3 x 3 export points, rigidly translated) must be the analytic
+# one at the reference x of every point, row by row.
+check_curvature_3d() {
+    vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
+    check_topology "$1" "$vtu" 9 4
+    point_array "$vtu" > points.txt
+    array "$vtu" 'Name="IST_CurvatureTensor"' > curvature.txt
+    awk -v c=0.8 -v num="$NUMBER" '
+        $0 !~ num { bad = 1 }
+        NR == FNR { p[NR] = $1; points++; next }
+        {
+            n = FNR - 1; i = int(n / 9); m = n % 9 + 1
+            x = p[3 * i + 1]; s = sqrt(1 + 4 * c * c * x * x); f = -2 * c / s^5; t1 = 1; t3 = 2 * c * x
+            e = (m == 1) ? f * t1 * t1 : (m == 3 || m == 7) ? f * t1 * t3 : (m == 9) ? f * t3 * t3 : 0.
+            if ( ($1 - e)^2 > 1e-12 * (1 + e * e) ) bad = 1  # vtkxml writes 7 significant digits
+            count++
+        }
+        END { exit bad || points != 27 || count != 81 }' points.txt curvature.txt ||
+        { fail "$1: curvature differs from the analytic one or contains invalid numbers"; return; }
+    echo "OK   $1: curvature of a surface in space, analytic at all 9 points"
+}
+
+VTK_CURV='vtkxml tstep_all domain_all primvars 1 1 vars 1 11'
+
+write_rigid_input curve "$VTK_DISP" "$CURVE" "$SURFACE_CS
+$BENDING" "$CURVE_NODES"
+check_geometry curve 6 4 3 0.0 0.0 1.0 0.0
+
+write_rigid_input patch "$VTK_DISP" "$PATCH" "$BULK" "$PATCH_NODES"
+check_geometry patch 9 4 9 0.0 0.0 1.0 1.0
+
+write_rigid_input_3d surface3d "$VTK_DISP" "$SURFACE3D" "$SURFACE_CS
+$MEMBRANE" "$SURFACE3D_NODES"
+check_geometry_3d surface3d 0.0 0.0 0.0 0.5 0.5 0.375 1.0 1.0 0.75
+
+write_rigid_input curve-zero-vars "$VTK_VARS" "$CURVE" "$SURFACE_CS
+$BENDING" "$CURVE_NODES"
+check_zero_vars curve-zero-vars 6 4
+
+write_rigid_input curvature "$VTK_CURV" "$CURVE" "$SURFACE_CS
+$BENDING" "$CURVE_NODES"
+check_curvature curvature 6
+
+write_rigid_input_3d curvature3d "$VTK_CURV" "$CYLINDER3D" "$SURFACE_CS
+$BENDING" "$CYLINDER3D_NODES"
+check_curvature_3d curvature3d
+
+write_rotated_input_3d curvature3d-rotated "$VTK_CURV" "$CYLINDER3D" "$SURFACE_CS
+$BENDING" "$CYLINDER3D_NODES"
+check_curvature_3d curvature3d-rotated
+
+# Exact quadratic parabola X=(u, c*u^2), c=0.8, with two Gauss points and five export points.
+# A direct evaluation must give the same curvature independently of the quadrature-point locations.
+PARABOLA='bsplineplanestrainsurfaceelement 1 nodes 3 1 2 3 crosssect 1 knotvectoru 2 0 1 degree 1 2 nip 2 nlgeo 1 numexp 5'
+PARABOLA_NODES='node 1 coords 2 0 0
+node 2 coords 2 0.5 0
+node 3 coords 2 1 0.8'
+write_rigid_input curvature-parabola "$VTK_CURV" "$PARABOLA" "$SURFACE_CS
+$BENDING" "$PARABOLA_NODES"
+if vtu=$(run_vtu curvature-parabola); then
+    before=$failures
+    check_topology curvature-parabola "$vtu" 5 4 3 2
+    array "$vtu" 'Name="IST_CurvatureTensor"' |
+        awk -v c=0.8 -v num="$NUMBER" '
+            $0 !~ num { bad = 1 }
+            {
+                p = int((NR - 1) / 9); m = (NR - 1) % 9 + 1
+                u = p / 4; a = 2 * c * u; s = sqrt(1 + a * a); f = 2 * c / s^5
+                e = (m == 1) ? f : (m == 2 || m == 4) ? f * a : (m == 5) ? f * a * a : 0.
+                if ( ($1 - e)^2 > 1e-12 * (1 + e * e) ) bad = 1
+            }
+            END { exit bad || NR != 45 }' || fail 'curvature-parabola: curvature differs from the analytic one'
+    [ "$failures" -eq "$before" ] && echo "OK   curvature-parabola: 5 points, curvature analytic at every point"
+else
+    run_failed curvature-parabola
+fi
+
+write_rigid_input membrane-curvature "$VTK_CURV" "$CURVE" "$SURFACE_CS
+$MEMBRANE" "$CURVE_NODES"
+expect_error membrane-curvature 'exported only for the bending surface materials'
 
 [ "$failures" -eq 0 ]

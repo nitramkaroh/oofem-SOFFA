@@ -1,7 +1,8 @@
 #
-# The bending material surfacebendingmat needs the second gradient, which the C0 Lagrange surface elements do not
-# provide: they must reject it, whatever omega is. The membrane material surfacemembranemat must run on a Lagrange
-# element without NaN and reject a nonzero omega, which it does not have.
+# The bending material surfacebendingmat needs the second gradient, which only IGA surface elements of degree
+# at least 2 provide. A Lagrange surface element or an IGA element of degree 1 must reject it (whatever omega is),
+# an IGA element of degree 2 must run it, and the membrane material surfacemembranemat must run on a Lagrange element
+# without NaN and reject a nonzero omega, which it does not have.
 # The inputs are generated into a temporary directory, so nothing is written to tests/regression/sm.
 # All displacements are prescribed; the material is evaluated for the reactions.
 # Run by ctest as: bash surface-bending-support.sh <oofem executable> [oofem options, e.g. -Werror]
@@ -19,8 +20,10 @@ WORK=$(mktemp -d) || exit 1
 trap 'cd / && rm -rf "$WORK"' EXIT
 cd "$WORK" || exit 1
 
-# Node 2 (the middle point of the segment) is not used by the two-node element; its dofs are prescribed.
+# Node 2 (the middle control point) is used only by the degree-2 element.
 LAGRANGE='lineplanestrainsurface 1 nodes 2 1 3 crosssect 1 nlgeo 1'
+IGA_DEGREE1='bsplineplanestrainsurfaceelement 1 nodes 2 1 3 crosssect 1 knotvectoru 2 0 1 degree 1 1 nip 2 nlgeo 1'
+IGA_DEGREE2='bsplineplanestrainsurfaceelement 1 nodes 3 1 2 3 crosssect 1 knotvectoru 2 0 1 degree 1 2 nip 3 nlgeo 1'
 BENDING='surfacebendingmat 1 gamma 0.5 d 1.0 omega'
 MEMBRANE='surfacemembranemat 1 gamma 0.5 d 1.0 omega'
 
@@ -98,6 +101,8 @@ expect_error() {
 expect_run   lagrange-membrane        "$LAGRANGE"    "$MEMBRANE" 0
 expect_error lagrange-bending-zero    "$LAGRANGE"    "$BENDING"  0     'needs the second gradient (bending stiffness)'
 expect_error lagrange-bending-small   "$LAGRANGE"    "$BENDING"  1e-9  'needs the second gradient (bending stiffness)'
+expect_error iga-degree1-bending      "$IGA_DEGREE1" "$BENDING"  1e-9  'does not support the second gradient'
+expect_run   iga-degree2-bending      "$IGA_DEGREE2" "$BENDING"  1e-9
 expect_error membrane-with-omega      "$LAGRANGE"    "$MEMBRANE" 1     'no bending stiffness'
 
 [ "$failures" -eq 0 ]
