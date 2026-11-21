@@ -892,6 +892,12 @@ inline void gradientOfFunction( const FloatMatrix &basis, int k, int nParams, in
         gradN[i] = sum;
     }
 }
+
+/// Cross product u x v of two vectors in space.
+inline std::array<double, 3> crossProduct( const std::array<double, 3> &u, const std::array<double, 3> &v )
+{
+    return { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] };
+}
 } // namespace
 
 
@@ -1084,8 +1090,44 @@ void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix 
             double gInv = 1. / gg;
             g.dual[0]   = { a[0] * gInv, a[1] * gInv, 0. };
         }
+    } else if ( nsd == 2 && ncoords == 3 ) {
+        // surface in space: the area directly, squaring the cross product would reject representable areas through
+        // overflow or underflow, depending on the units of the control point coordinates
+        const auto &a1   = g.tangent[0], &a2 = g.tangent[1];
+        const auto a1xa2 = crossProduct( a1, a2 );
+        double J         = std::hypot( a1xa2[0], a1xa2[1], a1xa2[2] );
+        if ( !std::isfinite( J ) || !( J > 0. ) ) {
+            auto span = this->giveSpans( lcoords, cellgeo );
+            OOFEM_ERROR( "degenerate surface at (xi, eta) = (%g, %g) (knot spans %d, %d): |X,xi x X,eta| = %g (coinciding control points, "
+                "or for NURBS an extreme ratio of the weights?)", lcoords[0], lcoords[1], span[0], span[1], J );
+        }
+        g.measure = J;
+        if ( dual ) {
+            reciprocalTangents( a1, a2, J, lcoords, g.dual[0], g.dual[1] );
+        }
     } else {
         OOFEM_ERROR( "no geometry for %d parameters and %d coordinates", nsd, ncoords );
+    }
+}
+
+
+void BSplineInterpolation::reciprocalTangents( const std::array<double, 3> &a1, const std::array<double, 3> &a2, double J,
+    const FloatArray &lcoords, std::array<double, 3> &d1, std::array<double, 3> &d2 )
+{
+    // Reciprocal tangents A^1 = (A_2 x N) / J, A^2 = (N x A_1) / J, N = (A_1 x A_2) / J.
+    // These are the same dual basis as the inverse metric gives, without subtracting nearly equal
+    // metric terms on skew patches or squaring the tangent lengths and area.
+    std::array<double, 3> normal = crossProduct( a1, a2 );
+    for ( double &component : normal ) {
+        component /= J;
+    }
+    const auto a2xN = crossProduct( a2, normal ), Nxa1 = crossProduct( normal, a1 );
+    for ( int i = 0; i < 3; i++ ) {
+        d1[i] = a2xN[i] / J;
+        d2[i] = Nxa1[i] / J;
+        if ( !std::isfinite( d1[i] ) || !std::isfinite( d2[i] ) ) {
+            OOFEM_ERROR( "non-finite reciprocal tangents of a B-spline surface at (xi, eta) = (%g, %g)", lcoords[0], lcoords[1] );
+        }
     }
 }
 
@@ -1269,10 +1311,46 @@ double BSpline2dLineInterpolation::evalCurveNormal( FloatArray &answer, const Fl
 }
 
 
-double BSpline2dLineInterpolation::boundaryEvalNormal( FloatArray &answer, int boundary, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+///////////////////////
+// BSpline3dSurfaceInterpolation
+
+void BSpline3dSurfaceInterpolation::postInitialize( ParameterManager &pm, int elnum )
 {
-    double J = this->evalCurveNormal( answer, lcoords, cellgeo );
-    answer.resizeWithValues( 3 ); // zero third component: the curve lies in the xy plane
+    BSplineInterpolation::postInitialize( pm, elnum );
+    if ( this->degree[0] < 1 || this->degree[1] < 1 ) {
+        throw ComponentInputException( IPK_BSplineInterpolation_degree.getName(), ComponentInputException::ComponentType::ctElement, elnum, "a surface needs degree >= 1 in both directions" );
+    }
+}
+
+
+void BSpline3dSurfaceInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    if ( degree[0] < 2 || degree[1] < 2 ) {
+        // degree 1 has no second derivatives inside a span, so the bending energy of the kinks would be lost
+        OOFEM_ERROR( "second derivatives of a B-spline surface need degree >= 2 in both directions (degrees %d, %d)", degree[0], degree[1] );
+    }
+    BSplineInterpolation::evald2Ndx2( answer, lcoords, cellgeo );
+}
+
+
+double BSpline3dSurfaceInterpolation::evalSurfaceNormal( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    FloatMatrix basis;
+    IntArray cps;
+    PointGeometry g;
+    this->evalBasis( 1, lcoords, cellgeo, basis, cps );
+    this->evalGeometry( 1, false, basis, cps, lcoords, cellgeo, g );
+
+    // (A_1 x A_2) / J with the area J = |A_1 x A_2|, the measure of evalGeometry
+    const auto a1xa2 = crossProduct( g.tangent[0], g.tangent[1] );
+    double J         = g.measure;
+    answer = Vec3( a1xa2[0] / J, a1xa2[1] / J, a1xa2[2] / J );
     return J;
+}
+
+
+void BSpline3dSurfaceInterpolation::giveJacobianMatrixAt( FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    OOFEM_ERROR( "not defined for a surface in space (its tangents form a 3 x 2 matrix), use giveTransformationJacobian or evaldNdx" );
 }
 } // end namespace oofem

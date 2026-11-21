@@ -62,8 +62,8 @@ class ParamKey;
  * The services of the patch (evalN, evaldNdx, local2global, giveJacobianMatrixAt) are written out for each number
  * nsd of parametric directions. The second derivatives (evald2Ndx2) are computed for any nsd from the basis of
  * evalBasis (rational for NURBS) and the geometry of evalGeometry; so are all services of the derived interpolations
- * whose control points have more coordinates than the patch has parameters (ncoords > nsd, e.g. a curve in the
- * xy plane).
+ * whose control points have more coordinates than the patch has parameters (ncoords > nsd: a curve in the xy plane,
+ * a surface in space).
  * Notation of the comments and the code: k is a basis function of the knot span (a row of the basis matrix), a and b
  * are parameters, i and j coordinates, p and q pairs of them in the Voigt order. X_k are the control points, A_a = X_,a
  * the tangents and A^a the dual basis (A^a . A_b = delta_ab). For a patch filling its space J is the matrix of the
@@ -77,7 +77,7 @@ protected:
     int nsd;
     /**
      * Number of coordinates of the control points used by the geometry, and of the derivatives with respect to the
-     * coordinates: nsd for a patch filling its space, 2 for a curve in the xy plane.
+     * coordinates: nsd for a patch filling its space, 2 for a curve in the xy plane, 3 for a surface in space.
      */
     int ncoords;
     /// Degree in each direction.
@@ -229,7 +229,7 @@ public:
      * Second derivatives (N_,ab - X_,ab . grad N) A^a x A^b of the nonzero basis functions of the knot span with respect
      * to the ncoords = 2 or 3 coordinates, with grad N = N_,a A^a and the dual basis A^a and X_,ab of evalGeometry.
      * For a patch filling its space it is the full Hessian J^-1 C J^-T with C_ab = N_,ab - X_,ab . grad N, for a curve
-     * the tangential (covariant) Hessian (see its class). The rows are in the order of
+     * or a surface in space the tangential (covariant) Hessian (see their classes). The rows are in the order of
      * giveKnotSpanBasisFuncMask. answer is count x 3 with the columns xx, yy, xy (two coordinates) or count x 6 with
      * xx, yy, zz, yz, xz, xy (three coordinates), without an engineering factor 2. The parametric derivatives come from
      * evalBasis (rational for NURBS). The knot span is taken from the geometry wrapper when given, otherwise found from
@@ -260,12 +260,12 @@ protected:
         std::array<std::array<double, 3>, 6> second;
         /// Dual basis A^a with A^a . A_b = delta_ab (when requested).
         std::array<std::array<double, 3>, 3> dual;
-        /// Measure: det J of a patch filling its space (signed, J_ai = X_i,a), |A_1| of a curve.
+        /// Measure: det J of a patch filling its space (signed, J_ai = X_i,a), |A_1| of a curve, |A_1 x A_2| of a surface.
         double measure;
     };
 
     /**@name Services from evalBasis and evalGeometry
-     * The services of FEInterpolation for any nsd and ncoords. The curves (and the surfaces) in space use them; the
+     * The services of FEInterpolation for any nsd and ncoords. The curves and the surfaces in space use them; the
      * patches use the services written out for each nsd, which give the same values.
      */
     //@{
@@ -318,11 +318,20 @@ protected:
      *    i.e. |det J| >= 1e-10 after each row of J is divided by its largest entry (independent of the scales of the
      *    coordinates and the knots);
      *  - curve in the xy plane (nsd = 1, ncoords = 2): measure |A_1|, A^1 = A_1 / |A_1|^2; |A_1|^2 must be a normal
-     *    double ("degenerate curve").
+     *    double ("degenerate curve");
+     *  - surface in space (nsd = 2, ncoords = 3): measure |A_1 x A_2| (std::hypot, finite and positive, "degenerate
+     *    surface"), the reciprocal tangents of reciprocalTangents as the dual basis.
      * The dual basis is computed only when dual is true; the measure needs no inverse.
      */
     void evalGeometry(int nder, bool dual, const FloatMatrix &basis, const IntArray &cps, const FloatArray &lcoords,
         const FEICellGeometry &cellgeo, PointGeometry &g) const;
+    /**
+     * Reciprocal tangents d1 = A^1 = (a2 x N) / J and d2 = A^2 = (N x a1) / J with N = (a1 x a2) / J and J = |a1 x a2|:
+     * the same dual basis as the inverse metric gives, without subtracting nearly equal metric terms on skew patches or
+     * squaring the tangent lengths and area. Stops when a component is not finite.
+     */
+    static void reciprocalTangents(const std::array<double, 3> &a1, const std::array<double, 3> &a2, double J,
+        const FloatArray &lcoords, std::array<double, 3> &d1, std::array<double, 3> &d2);
 
     /**
      * Evaluates the nonvanishing basis functions of 1d BSpline (algorithm A2.2 from NURBS book)
@@ -430,6 +439,62 @@ public:
     double evalCurveNormal( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;
 
     /// 1 x 1 matrix with |X_,xi| (the measure of giveTransformationJacobian).
+    void giveJacobianMatrixAt( FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
+};
+
+
+/**
+ * B-spline surface in space: two parametric directions xi, eta (nsd = 2) of degrees p, q >= 1 with the control
+ * points (element nodes, u index fastest) given by three coordinates (ncoords = 3). Used by the IGA surface element
+ * in 3D. With the tangents A_1 = X_,xi and A_2 = X_,eta, the metric A_ab = A_a . A_b, its inverse A^ab and the dual
+ * basis A^a = A^ab A_b (BSplineInterpolation::evalGeometry), the services come from evalBasis and evalGeometry:
+ *  - evaldNdx gives the surface (tangential) gradients N_,a A^a, answer (p+1)(q+1) x 3, and returns |A_1 x A_2|;
+ *  - evald2Ndx2 gives the tangential (covariant) Hessian (N_,ab - Gamma^c_ab N_,c) A^a x A^b with the Christoffel
+ *    symbols Gamma^c_ab = A^c . X_,ab, i.e. (N_,ab - X_,ab . grad_s N) A^a x A^b, answer (p+1)(q+1) x 6 (xx, yy, zz,
+ *    yz, xz, xy, no engineering factor 2). Both slots are tangential. The full surface derivative of the vector field
+ *    grad_s N has the additional term N_,a B^a_b N x A^b with the curvature B of the reference surface, which is not
+ *    included; the IGA surface element builds its second gradient from this projected Hessian, like the curves;
+ *  - giveTransformationJacobian gives the area element |A_1 x A_2|, local2global three coordinates;
+ *  - the unit normal is A_1 x A_2 / |A_1 x A_2|.
+ * BSplineInterpolation with nsd = 2 is the planar patch: it uses only x and y of the control points.
+ * The cell geometry must be an FEIIGAElementGeometryWrapper. Its knot span is used when given (at an interior
+ * knot it selects the one sided derivatives), otherwise the span is found from lcoords. The rows of the answers
+ * are the (p+1)(q+1) nonzero basis functions of the span, u index fastest (giveKnotSpanBasisFuncMask).
+ * The methods that need the tangents stop with an error when the area |A_1 x A_2| is zero or not finite
+ * (e.g. coinciding control points). The surface gradient uses reciprocal cross products rather than
+ * inverse metric combinations to avoid cancellation on skew patches and unnecessary squared norms.
+ */
+class OOFEM_EXPORT BSpline3dSurfaceInterpolation : public BSplineInterpolation
+{
+public:
+    BSpline3dSurfaceInterpolation() : BSplineInterpolation( 2, 3 ) {}
+
+    /// Sets up the B-spline data (BSplineInterpolation::postInitialize) and requires degree >= 1 in both directions (a surface with two tangents).
+    void postInitialize( ParameterManager &pm, int elnum ) override;
+
+    /// The nonzero basis functions of the knot span (BSplineInterpolation::evalNFromBasis).
+    void evalN( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override
+    { this->evalNFromBasis( answer, lcoords, cellgeo ); }
+    /// The surface gradient of the basis functions, (p+1)(q+1) x 3 (BSplineInterpolation::evaldNdxFromBasis). @return |A_1 x A_2|.
+    double evaldNdx( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override
+    { return this->evaldNdxFromBasis( answer, lcoords, cellgeo ); }
+    /// Position on the surface, three coordinates (BSplineInterpolation::local2globalFromBasis).
+    void local2global( Coordinates &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override
+    { this->local2globalFromBasis( answer, lcoords, cellgeo ); }
+    /// Area element |A_1 x A_2| (BSplineInterpolation::giveTransformationJacobianFromBasis).
+    double giveTransformationJacobian( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override
+    { return this->giveTransformationJacobianFromBasis( lcoords, cellgeo ); }
+
+    /// The tangential Hessian of BSplineInterpolation::evald2Ndx2; needs degree >= 2 in both directions.
+    void evald2Ndx2( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
+
+    /**
+     * Unit normal of the reference surface, A_1 x A_2 / |A_1 x A_2| (oriented by xi, eta with the right hand rule).
+     * @return |A_1 x A_2|.
+     */
+    double evalSurfaceNormal( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;
+
+    /// Stops with an error: the tangents of a surface in space form no square matrix (see giveTransformationJacobian).
     void giveJacobianMatrixAt( FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
 };
 } // end namespace oofem

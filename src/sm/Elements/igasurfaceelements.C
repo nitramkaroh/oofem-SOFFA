@@ -135,4 +135,49 @@ FloatArray BsplineAxisymSurfaceElement::giveNormal( GaussPoint *gp ) const
 };
 
 
+//////////////////
+// surface in space
+
+REGISTER_Element( Bspline3dSurfaceElement );
+
+
+Bspline3dSurfaceElement ::Bspline3dSurfaceElement( int n, Domain *aDomain ) :
+    IGAElement( n, aDomain ), Space3dStructuralSurfaceElementEvaluator() {}
+
+
+void Bspline3dSurfaceElement ::initializeFrom( const std::shared_ptr<InputRecord> &ir, int priority )
+{
+    Space3dStructuralSurfaceElementEvaluator::initializeFrom( ir, priority );
+    IGAElement ::initializeFrom( ir, priority );
+}
+
+
+int Bspline3dSurfaceElement ::checkConsistency()
+{
+    // nu x nv control points (u index fastest), one node each
+    int nu = this->interpolation.giveNumberOfControlPoints( 1 );
+    int nv = this->interpolation.giveNumberOfControlPoints( 2 );
+    if ( giveNumberOfDofManagers() != nu * nv ) {
+        OOFEM_WARNING( "element %d (%s): %d nodes given, the knot vectors and degrees need %d x %d control points",
+            this->giveNumber(), this->giveClassName(), giveNumberOfDofManagers(), nu, nv );
+        return 0;
+    }
+    // the surface evaluator passes the normal to the surface material through it
+    if ( !dynamic_cast<SimpleSurfaceCrossSection *>( this->giveCrossSection() ) ) {
+        OOFEM_WARNING( "element %d (%s): a SimpleSurfaceCrossSection (simplesurfacecs) is required", this->giveNumber(), this->giveClassName() );
+        return 0;
+    }
+    return 1;
+}
+
+
+FloatArray Bspline3dSurfaceElement::giveNormal( GaussPoint *gp ) const
+{
+    // A_1 x A_2 / |A_1 x A_2| in the knot spans of the rule of gp (one-sided tangents on a knot line)
+    FloatArray normal;
+    this->interpolation.evalSurfaceNormal( normal, gp->giveNaturalCoordinates(), FEIIGAElementGeometryWrapper( gp->giveElement(), gp->giveIntegrationRule()->giveKnotSpan() ) );
+    return normal;
+}
+
+
 } // end namespace oofem
