@@ -1,0 +1,47 @@
+axisymm07.out
+Large strain (nlgeo 1) axisymmetric quadrilateral: homogeneous radial expansion with a free axial stretch.
+StaticStructural nsteps 1 deltat 1.0 rtolv 1.e-12 maxiter 20 manrmsteps 1 nmodules 1
+errorcheck
+domain 2dPlaneStress
+OutputManager tstep_all dofman_all element_all
+ndofman 4 nelem 1 ncrosssect 1 nmat 1 nbc 3 nic 0 nltf 1 nset 3
+# One element R in (1, 2), Z in (0, 1). u_R = 0.1 R is prescribed at all nodes, u_Z = 0 at the bottom;
+# the top is free. The exact solution is homogeneous, F = diag(1.1, s, 1.1) (R, Z, hoop), and the
+# discrete one equals it.
+node 1 coords 2 1.0 0.0
+node 2 coords 2 2.0 0.0
+node 3 coords 2 2.0 1.0
+node 4 coords 2 1.0 1.0
+l4axisymm 1 nodes 4 1 2 3 4 crosssect 1 nlgeo 1
+SimpleCS 1 material 1
+IsoLE 1 d 0. E 10. n 0.25 tAlpha 0.
+BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.1 set 1
+BoundaryCondition 2 loadTimeFunction 1 dofs 1 1 values 1 0.2 set 2
+BoundaryCondition 3 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 3
+ConstantFunction 1 f(t) 1.0
+Set 1 nodes 2 1 4
+Set 2 nodes 2 2 3
+Set 3 nodes 2 1 2
+#
+# IsoLE with nlgeo 1 is the St. Venant-Kirchhoff material: S = lambda tr(E) I + 2 mu E, P = F S,
+# lambda = mu = 4. E_RR = E_hoop = (1.1^2 - 1) / 2 = 0.105 and S_ZZ = 0 give E_ZZ = -2 lambda E_RR / (lambda + 2 mu)
+# = -0.07, s = sqrt(1 + 2 E_ZZ) = sqrt(0.86) = 0.9273618495495703, S_RR = S_hoop = 1.4,
+# P_RR = P_hoop = 1.1 * 1.4 = 1.54 and P_ZZ = 0.
+# Radial reactions per radian: R_i = P_RR int(dN_i/dR R dR dZ) + P_hoop int(N_i dR dZ)
+# = 1.54 (-3/4 + 1/4) = -0.77 at R = 1 and 1.54 (3/4 + 1/4) = 1.54 at R = 2.
+#%BEGIN_CHECK% tolerance 1.e-10
+#NODE tStep 1 number 3 dof 2 unknown d value -0.07263815045042965
+#NODE tStep 1 number 4 dof 2 unknown d value -0.07263815045042965
+#REACTION tStep 1 number 1 dof 1 value -0.77
+#REACTION tStep 1 number 2 dof 1 value 1.54
+#REACTION tStep 1 number 3 dof 1 value 1.54
+#REACTION tStep 1 number 4 dof 1 value -0.77
+#REACTION tStep 1 number 1 dof 2 value 0.
+#REACTION tStep 1 number 2 dof 2 value 0.
+#ELEMENT tStep 1 number 1 irule 0 gp 1 keyword 91 component 1 value 1.1
+#ELEMENT tStep 1 number 1 irule 0 gp 1 keyword 91 component 2 value 0.9273618495495703
+#ELEMENT tStep 1 number 1 irule 0 gp 1 keyword 91 component 3 value 1.1
+#ELEMENT tStep 1 number 1 irule 0 gp 1 keyword 92 component 1 value 1.54
+#ELEMENT tStep 1 number 1 irule 0 gp 1 keyword 92 component 2 value 0.
+#ELEMENT tStep 1 number 1 irule 0 gp 1 keyword 92 component 3 value 1.54
+#%END_CHECK%
