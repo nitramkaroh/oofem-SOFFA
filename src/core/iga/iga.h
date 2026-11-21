@@ -123,6 +123,8 @@ public:
     void initializeFinish() override;
     /// The IGA interpolations need FEIIGAElementGeometryWrapper (Element's version passes FEIElementGeometryWrapper).
     int computeGlobalCoordinates(Coordinates &answer, const FloatArray &lcoords) override;
+    /// Unit normal of the reference geometry at the Gauss point (IGA surface elements).
+    virtual FloatArray giveNormal(GaussPoint *gp) const { OOFEM_ERROR("method not implemented for this element"); }
 
     /// Element and the VTK export interface both declare it, so the IGAElement code needs this override; the elements give their own names.
     const char *giveClassName() const override { return "IGAElement"; }

@@ -37,6 +37,9 @@
 #include "datastream.h"
 #include "contextioerr.h"
 #include "gausspoint.h"
+#include "iga/iga.h"
+#include "tensor/tensor1.h"
+#include "tensor/tensor2.h"
 
 namespace oofem {
 StructuralSurfaceMaterialStatus ::StructuralSurfaceMaterialStatus( GaussPoint *g ) :
@@ -48,6 +51,20 @@ StructuralSurfaceMaterialStatus ::StructuralSurfaceMaterialStatus( GaussPoint *g
     FVector.resize( 9 );
     FVector.zero();
     FVector.at( 1 ) = FVector.at( 2 ) = 1.;
+
+    IGAElement *el = gp->giveIntegrationRule() ? dynamic_cast<IGAElement *>( gp->giveElement() ) : nullptr;
+    if ( el ) {
+        // IGA surfaces work in the global frame: I - N x N of the reference normal
+        FloatArray normal = el->giveNormal( g );
+        FloatArrayF<3> vN( normal );
+        Tensor1_3d N( vN );
+        Tensor2_3d Is;
+        FloatArrayF<9> vI = { 1., 1., 1., 0., 0., 0., 0., 0., 0. };
+        Tensor2_3d Identity3d( vI );
+
+        Is( i_3, j_3 ) = Identity3d( i_3, j_3 ) - N( i_3 ) * N( j_3 );
+        FVector          = Is.to_voigt_form();
+    }
     tempFVector = FVector;
     KVector.resize( 9 );
     tempKVector = KVector;

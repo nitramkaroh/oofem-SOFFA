@@ -14,6 +14,9 @@ set (sm_element
     SurfaceElements/quadsurfacequadratic.C
     SurfaceElements/triangularsurface.C
     SurfaceElements/triangularsurfacequadratic.C
+    structuralsurfaceelementevaluator.C
+    SurfaceElements/space2dsurfaceelementevaluator.C
+    SurfaceElements/space3dsurfaceelementevaluator.C
     3D/space3delementevaluator.C
     PlaneStrain/planestrainelementevaluator.C
     Axisymmetry/axisymelementevaluator.C
