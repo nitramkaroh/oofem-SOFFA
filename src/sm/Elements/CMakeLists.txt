@@ -1,6 +1,7 @@
 set (sm_element
     structuralelementevaluator.C
     igaelements.C
+    igasurfaceelements.C
     structuralelement.C
     nlstructuralelement.C
     structural2delement.C
