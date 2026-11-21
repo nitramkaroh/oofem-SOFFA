@@ -50,6 +50,7 @@
 #include "iga/iga.h"
 #include "tensor/tensor1.h"
 #include "tensor/tensor2.h"
+#include "tensor/tensor3.h"
 
 namespace oofem {
 StructuralSurfaceElementEvaluator ::StructuralSurfaceElementEvaluator():
@@ -184,4 +185,43 @@ void StructuralSurfaceElementEvaluator::computeSurfaceIdentityGradient( FloatArr
 }
 
 
+
+
+bool StructuralSurfaceElementEvaluator::giveCurvatureExportValue( FloatArray &answer, InternalStateType type, GaussPoint *gp, TimeStep *tStep )
+{
+    if ( type != IST_CurvatureTensor ) {
+        return false;
+    }
+    // grad F (with grad I of the reference surface) is set up only for the elements with a bending material
+    if ( !this->hasSecondGradient ) {
+        OOFEM_ERROR( "element %d: the curvature is exported only for the bending surface materials (surfacebendingmat)",
+            this->giveElement()->giveNumber() );
+    }
+    // F and grad F at the export point, in the knot span of its export rule
+    FloatArray vF, vG;
+    this->computeDeformationGradientVector( vF, gp, tStep );
+    this->computeGradientOfDeformationGradientVector( vG, gp, tStep );
+    FloatArrayF<3> vN( static_cast<IGAElement *>( this->giveElement() )->giveNormal( gp ) );
+    FloatArrayF<9> vF9( vF );
+    FloatArrayF<27> vG27( vG );
+
+    // the current normal and curvature as in the bending material (surfacebendingmat):
+    // n = cof(F) N / |cof(F) N|, K_jk = -n_i (grad F)_ijk
+    Tensor2_3d F( vF9 ), K;
+    Tensor2_3d cofF = F.compute_cofactor();
+    Tensor3_3d G( vG27 );
+    Tensor1_3d N( vN ), n;
+    n( i_3 ) = cofF( i_3, j_3 ) * N( j_3 );
+    const double length = std::sqrt( n( 0 ) * n( 0 ) + n( 1 ) * n( 1 ) + n( 2 ) * n( 2 ) );
+    if ( !std::isfinite( length ) || !( length > 0. ) ) {
+        OOFEM_ERROR( "element %d: no current normal at an export point (cof(F) N = %g), the surface is collapsed there",
+            this->giveElement()->giveNumber(), length );
+    }
+    n.normalize();
+    K( j_3, k_3 ) = -n( i_3 ) * G( i_3, j_3, k_3 );
+
+    // VTK tensors are written row by row
+    answer = FloatArray::fromIniList( { K( 0, 0 ), K( 0, 1 ), K( 0, 2 ), K( 1, 0 ), K( 1, 1 ), K( 1, 2 ), K( 2, 0 ), K( 2, 1 ), K( 2, 2 ) } );
+    return true;
+}
 } // end namespace oofem

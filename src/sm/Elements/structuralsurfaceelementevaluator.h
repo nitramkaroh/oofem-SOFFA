@@ -67,6 +67,18 @@ public:
     /// Rejects every nlgeo but 1 (only large strains are implemented), then StructuralElementEvaluator::setupEvaluator.
     void setupEvaluator() override;
 
+    /**
+     * IST_CurvatureTensor at the VTK export point gp, evaluated there from the displacements: K = -n . grad F with
+     * the current unit normal n = cof(F) N / |cof(F) N| (as in the bending material), 9 components row by row.
+     * K is the curvature pulled back to the reference surface, the quantity of the bending energy; the current
+     * curvature is b = -F^{+T} K F^{+}, so a uniform stretch by lambda multiplies K by lambda and b by 1 / lambda.
+     * An export point on a knot line uses the knot span of its export rule, so K may jump between neighbouring
+     * spans (the second derivatives of a C1 basis do). Only the elements with a bending material set up grad F;
+     * for the others the export stops with an error.
+     * @return false for the other types.
+     */
+    bool giveCurvatureExportValue( FloatArray &answer, InternalStateType type, GaussPoint *gp, TimeStep *tStep );
+
 protected:
     /**
      * Computes the first Piola-Kirchhoff stress (9 components) from the surface deformation gradient F

@@ -108,6 +108,15 @@ public:
     FloatArray giveNormal( GaussPoint *gp ) const override;
 
     /**
+     * IST_CurvatureTensor for the VTK export of IGAElement (bending materials only), evaluated at the export
+     * point gp from the displacements (ir is not needed).
+     */
+    bool giveExportPointValue( FloatArray &answer, InternalStateType type, GaussPoint *gp, int ir, TimeStep *tStep ) override
+    {
+        return this->giveCurvatureExportValue( answer, type, gp, tStep );
+    }
+
+    /**
      * The second gradient (bending) needs C1 continuity: degree >= 2 and interior knot multiplicities <= degree - 1.
      * Only the inside of the curve is checked: an end control point shared with another element (and the pole of
      * an axisymmetric curve) is only C0 and acts as a hinge, unless the user ties the neighbouring control points.
@@ -174,6 +183,15 @@ public:
 
     /// Unit normal of the reference curve, (t_y, -t_x, 0) / |t| with the tangent t = dX/dxi.
     FloatArray giveNormal( GaussPoint *gp ) const override;
+
+    /**
+     * IST_CurvatureTensor for the VTK export of IGAElement (bending materials only), evaluated at the export
+     * point gp from the displacements (ir is not needed).
+     */
+    bool giveExportPointValue( FloatArray &answer, InternalStateType type, GaussPoint *gp, int ir, TimeStep *tStep ) override
+    {
+        return this->giveCurvatureExportValue( answer, type, gp, tStep );
+    }
 
     /**
      * The second gradient (bending) needs C1 continuity: degree >= 2 and interior knot multiplicities <= degree - 1.
@@ -244,6 +262,15 @@ public:
 
     /// Unit normal of the reference surface, X_,xi x X_,eta / |X_,xi x X_,eta|.
     FloatArray giveNormal( GaussPoint *gp ) const override;
+
+    /**
+     * IST_CurvatureTensor for the VTK export of IGAElement (bending materials only), evaluated at the export
+     * point gp from the displacements (ir is not needed).
+     */
+    bool giveExportPointValue( FloatArray &answer, InternalStateType type, GaussPoint *gp, int ir, TimeStep *tStep ) override
+    {
+        return this->giveCurvatureExportValue( answer, type, gp, tStep );
+    }
 
     /**
      * The second gradient (bending) needs C1 continuity in both directions: degree >= 2 and interior knot

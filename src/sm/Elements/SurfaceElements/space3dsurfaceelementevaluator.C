@@ -45,6 +45,9 @@
 #include "crosssection.h"
 #include "mathfem.h"
 #include "iga/iga.h"
+#include "tensor/tensor1.h"
+#include "tensor/tensor2.h"
+#include "tensor/tensor3.h"
 
 namespace oofem {
 /* 3D Space Elements */
@@ -67,5 +70,6 @@ double Space3dStructuralSurfaceElementEvaluator::computeVolumeAround( GaussPoint
             gp->giveIntegrationRule()->giveKnotSpan() ) ) );
     return determinant * gp->giveWeight();
 }
+
 
 } // end namespace oofem

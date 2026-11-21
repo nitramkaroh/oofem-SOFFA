@@ -60,6 +60,18 @@ ParamKey IGAElement::IPK_IGAElement_knotSpanParallelMode(_IFT_IGAElement_KnotSpa
 #endif
 
 
+int IGAIntegrationElement :: SetUpDummyPointsOnLine(int nPoints, MaterialMode mode)
+{
+    this->gaussPoints.resize( nPoints );
+    for ( int i = 1; i <= nPoints; i++ ) {
+        this->gaussPoints [ i - 1 ] = new GaussPoint(this, i, Vec1(0.), 0., mode);
+    }
+
+    this->intdomain = _Line;
+    return this->giveNumberOfIntegrationPoints();
+}
+
+
 int IGAIntegrationElement :: SetUpDummyPointsOnSquare(int nPoints, MaterialMode mode)
 {
     int nPoints_xi1 = ( int ) floor( sqrt( double ( nPoints ) ) );
@@ -153,6 +165,31 @@ IGAElement::initializeFinish ()
                 newgpcoords.at(1) = knotValuesU->at(ui) + du * ( gpcoords.at(1) / 2.0 + 0.5 );
                 gp->setNaturalCoordinates(newgpcoords);
                 gp->setWeight(gp->giveWeight() / 2.0 * du);
+            }
+
+            indx++;
+        }
+
+        // VTK export points: one IGAIntegrationElement per nonzero knot span (the same spans as the integration
+        // rules) with numexp equidistant points including the span ends
+        if ( numExportPoints < 2 ) {
+            throw ComponentInputException(IPK_IGAElement_numberOfExportPoints.getName(), ComponentInputException::ComponentType::ctElement, this->number, "at least 2 export points per knot span are required");
+        }
+        ExportIntegrationRulesArray.resize( numberOfKnotSpansU );
+        indx = 0;
+        knotSpan.at(1) = -1;
+        for ( int ui = 1; ui <= numberOfKnotSpansU; ui++ ) {
+            double du = knotValuesU->at(ui + 1) - knotValuesU->at(ui);
+            knotSpan.at(1) += knotMultiplicityU->at(ui);
+
+            ExportIntegrationRulesArray [ indx ] = std::make_unique<IGAIntegrationElement>(indx, this, knotSpan);
+            ExportIntegrationRulesArray [ indx ]->SetUpDummyPointsOnLine(numExportPoints, this->giveMaterialMode());
+
+            int count = 0;
+            for ( auto &gp: *ExportIntegrationRulesArray [ indx ] ) {
+                newgpcoords.at(1) = knotValuesU->at(ui) + du / ( numExportPoints - 1 ) * count;
+                gp->setNaturalCoordinates(newgpcoords);
+                count++;
             }
 
             indx++;
@@ -435,7 +472,7 @@ bool checkVTKHexahedron(ExportRegion &piece, const IntArray &vertex, bool &leftH
 void IGAElement :: giveCompositeExportData(std::vector< ExportRegion > &vtkPieces, IntArray &primaryVarsToExport, IntArray &internalVarsToExport, IntArray cellVarsToExport, TimeStep *tStep)
 {
     if ( this->ExportIntegrationRulesArray.empty() ) {
-        OOFEM_ERROR("element %d (%s) has no VTK export points (only patches with two or three parametric directions have them)",
+        OOFEM_ERROR("element %d (%s) has no VTK export points (only curves and patches with two or three parametric directions have them)",
                     this->giveNumber(), this->giveClassName() );
     }
     for ( int type : primaryVarsToExport ) {
@@ -445,13 +482,13 @@ void IGAElement :: giveCompositeExportData(std::vector< ExportRegion > &vtkPiece
         }
     }
 
-    // a patch with two parametric directions has n x n points and (n - 1)^2 quads per span, a patch with three
-    // n x n x n points and (n - 1)^3 hexahedra
+    // a curve (one parametric direction) has n points and n - 1 lines per span, a patch with two parametric
+    // directions n x n points and (n - 1)^2 quads, a patch with three n x n x n points and (n - 1)^3 hexahedra
     const int nsd = this->giveNsd(this->giveGeometryType());
     const int n = this->numExportPoints;
     const int numSpans = ( int ) this->ExportIntegrationRulesArray.size();
-    const int pointsPerSpan = nsd == 2 ? n * n : n * n * n;
-    const int cellsPerSpan = nsd == 2 ? ( n - 1 ) * ( n - 1 ) : ( n - 1 ) * ( n - 1 ) * ( n - 1 );
+    const int pointsPerSpan = nsd == 1 ? n : nsd == 2 ? n * n : n * n * n;
+    const int cellsPerSpan = nsd == 1 ? n - 1 : nsd == 2 ? ( n - 1 ) * ( n - 1 ) : ( n - 1 ) * ( n - 1 ) * ( n - 1 );
     const int numPoints = pointsPerSpan * numSpans;
     const int numCells = cellsPerSpan * numSpans;
 
@@ -465,8 +502,8 @@ void IGAElement :: giveCompositeExportData(std::vector< ExportRegion > &vtkPiece
     piece.setNumberOfCellVarsToExport(cellVarsToExport, numCells);
 
     // points: position and displacements interpolated from the control points of the knot span, in the
-    // directions of the dofs of the element (u, v in the xy plane; u, v, w for a patch with three parametric
-    // directions); set before the cells, which orient the hexahedra by them
+    // directions of the dofs of the element (u, v in the xy plane; u, v, w for a surface in space and a patch
+    // with three parametric directions); set before the cells, which orient the hexahedra by them
     IntArray dofMask;
     this->giveDofManDofIDMask(1, dofMask);
     const int ncomp = dofMask.giveSize(); // D_u, D_v, D_w are 1, 2, 3
@@ -511,13 +548,24 @@ void IGAElement :: giveCompositeExportData(std::vector< ExportRegion > &vtkPiece
         }
     }
 
-    // cells: VTK_QUAD (9) of the n x n grid of points of each span, VTK_HEXAHEDRON (12) of the n x n x n grid
+    // cells: VTK_LINE (3) between the neighbouring points of a span, VTK_QUAD (9) of the n x n grid of points of
+    // a span, VTK_HEXAHEDRON (12) of the n x n x n grid
     int cell = 1, offset = 0, invalidCells = 0;
     for ( int s = 0; s < numSpans; s++ ) {
         // one based number of the first point of span s: every span has its own points, so the points on the
         // boundary between two spans appear twice
         const int first = s * pointsPerSpan + 1;
-        if ( nsd == 2 ) {
+        if ( nsd == 1 ) {
+            for ( int i = 0; i < n - 1; i++ ) {
+                const int p = first + i;
+                IntArray nodes = { p, p + 1 };
+                offset += 2;
+                piece.setConnectivity(cell, nodes);
+                piece.setOffset(cell, offset);
+                piece.setCellType(cell, 3);
+                cell++;
+            }
+        } else if ( nsd == 2 ) {
             for ( int j = 0; j < n - 1; j++ ) {
                 for ( int i = 0; i < n - 1; i++ ) {
                     // grid cell (i, j), counterclockwise in the parameter plane (u index fastest)

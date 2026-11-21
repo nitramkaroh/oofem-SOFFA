@@ -46,6 +46,9 @@
 #include "mathfem.h"
 #include "iga/iga.h"
 #include "sm/Materials/structuralsurfacems.h"
+#include "tensor/tensor1.h"
+#include "tensor/tensor2.h"
+#include "tensor/tensor3.h"
 
 namespace oofem {
 void Space2dStructuralSurfaceElementEvaluator ::computeNMatrixAt( FloatMatrix &answer, GaussPoint *gp )

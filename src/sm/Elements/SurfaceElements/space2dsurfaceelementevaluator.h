@@ -36,6 +36,7 @@
 #define space2dsurfaceelementevaluator_h
 
 #include "sm/Elements/structuralsurfaceelementevaluator.h"
+#include "internalstatetype.h"
 
 namespace oofem {
 
