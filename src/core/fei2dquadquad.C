@@ -211,7 +211,9 @@ FEI2dQuadQuad :: evaldNdx(FloatMatrix &answer, const FloatArray &lcoords, const 
 
     this->evaldNdxi(dn, lcoords, cellgeo);
 #if 1
-    cellgeo.getGeometryInterpolation()->giveJacobianMatrixAt(jacobianMatrix, lcoords, cellgeo);
+    // a cell geometry without a geometry interpolation of its own (e.g. FEIVertexListGeometryWrapper) is isoparametric
+    const FEInterpolation *geomInterp = cellgeo.getGeometryInterpolation();
+    ( geomInterp ? geomInterp : this )->giveJacobianMatrixAt(jacobianMatrix, lcoords, cellgeo);
 #else
     for ( int i = 1; i <= dn.giveNumberOfRows(); i++ ) {
         double x = cellgeo.giveVertexCoordinates(i).at(xind);
