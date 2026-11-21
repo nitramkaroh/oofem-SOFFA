@@ -85,6 +85,8 @@ set (sm_material
     HyperelasticMaterials/gradientsimopistermaterial.C
     HyperelasticSurfaceMaterials/basehyperelasticsurfacematerial.C
     HyperelasticSurfaceMaterials/hyperelasticsurfacematerial.C
+    HyperelasticSurfaceMaterials/isosurfacemembranematerial.C
+    HyperelasticSurfaceMaterials/isosurfacebendingmaterial.C
     1D/isoasymm1d.C
 )
 
