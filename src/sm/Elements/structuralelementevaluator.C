@@ -88,15 +88,12 @@ StructuralElementEvaluator :: StructuralElementEvaluator()
 int StructuralElementEvaluator :: giveIntegrationElementLocalCodeNumbers(IntArray &answer, Element *elem,
                                                                          IntegrationRule *ie)
 {
-    int nsd;
     IntArray mask, nodeDofIDMask, nodalArray;
     int dofmandof;
 
     // get number of dofs in node
     elem->giveDofManDofIDMask(1, nodeDofIDMask);
     dofmandof = nodeDofIDMask.giveSize();
-
-    nsd = elem->giveInterpolation()->giveNsd(elem->giveGeometryType());
 
     // first evaluate nonzero basis function mask
     if ( elem->giveInterpolation()->hasSubPatchFormulation() ) {
@@ -106,7 +103,7 @@ int StructuralElementEvaluator :: giveIntegrationElementLocalCodeNumbers(IntArra
         answer.clear();
         for ( int i = 1; i <= mask.giveSize(); i++ ) {
             nodalArray.resize( nodeDofIDMask.giveSize() );
-            for ( int j = 1; j <= nsd; j++ ) {
+            for ( int j = 1; j <= dofmandof; j++ ) {
                 nodalArray.at(j) = dofmandof * ( mask.at(i) - 1 ) + j;
             }
 
