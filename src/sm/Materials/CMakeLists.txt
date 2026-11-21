@@ -83,6 +83,8 @@ set (sm_material
     HyperelasticMaterials/hyperelasticmaterial1d.C
     HyperelasticMaterials/gradientmooneyrivlin.C
     HyperelasticMaterials/gradientsimopistermaterial.C
+    HyperelasticSurfaceMaterials/basehyperelasticsurfacematerial.C
+    HyperelasticSurfaceMaterials/hyperelasticsurfacematerial.C
     1D/isoasymm1d.C
 )
 
@@ -97,6 +99,7 @@ endif ()
 set (sm_status
     structuralms.C
     gradientstructuralms.C
+    structuralsurfacems.C
     InterfaceMaterials/structuralinterfacematerialstatus.C
     deformationtheorymaterial.C
     microplanematerial.C 

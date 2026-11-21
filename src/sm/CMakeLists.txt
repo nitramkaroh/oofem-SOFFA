@@ -15,6 +15,7 @@ set (sm_crosssection
     CrossSections/structuralinterfacecrosssection.C
     CrossSections/variablecrosssection.C
     CrossSections/warpingcrosssection.C
+    CrossSections/simplesurfacecrosssection.C
     )
 
 set (sm_emodel
