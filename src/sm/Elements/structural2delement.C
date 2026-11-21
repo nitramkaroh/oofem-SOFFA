@@ -544,7 +544,8 @@ AxisymElement::computeBHmatrixAt(GaussPoint *gp, FloatMatrix &answer)
 // Returns the [ 9 x (nno*2) ] displacement gradient matrix {BH} of the receiver,
 // evaluated at gp.
 // BH matrix  -  9 rows : du/dx, dv/dy, dw/dz = u/r, 0, 0, du/dy,  0, 0, dv/dx
-///@todo not checked if correct, is dw/dz = u/r for large deformations? /JB
+// The hoop row dw/dz = u/r with the reference radius r gives the exact hoop stretch F_33 = 1 + u/r also for large
+// deformations.
 {
     FloatArray n;
     FloatMatrix dnx;
@@ -566,11 +567,11 @@ AxisymElement::computeBHmatrixAt(GaussPoint *gp, FloatMatrix &answer)
 
 
     // mode is _3dMat !!!!!! answer.at(4,*), answer.at(5,*), answer.at(7,*), and answer.at(8,*) is zero
-    for ( int i = 1; i <= nRows * 2; i++ ) {
-        answer.at(1, 2 * i - 2) = dnx.at(i, 1);     // du/dx
-        answer.at(2, 2 * i - 1) = dnx.at(i, 2);     // dv/dy
-        answer.at(6, 2 * i - 2) = dnx.at(i, 2);     // du/dy
-        answer.at(9, 2 * i - 1) = dnx.at(i, 1);     // dv/dx
+    for ( int i = 1; i <= nRows; i++ ) {
+        answer.at(1, 2 * i - 1) = dnx.at(i, 1);     // du/dx
+        answer.at(2, 2 * i) = dnx.at(i, 2);     // dv/dy
+        answer.at(6, 2 * i - 1) = dnx.at(i, 2);     // du/dy
+        answer.at(9, 2 * i) = dnx.at(i, 1);     // dv/dx
     }
 
     for ( int i = 0; i < this->giveNumberOfDofManagers(); i++ ) {
