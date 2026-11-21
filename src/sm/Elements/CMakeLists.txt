@@ -5,6 +5,15 @@ set (sm_element
     nlstructuralelement.C
     structural2delement.C
     structural3delement.C
+    nlstructuralsurfaceelement.C
+    structural2dsurfaceelement.C
+    structural3dsurfaceelement.C
+    SurfaceElements/axilinesurface.C
+    SurfaceElements/lineplanestrainsurface.C
+    SurfaceElements/quadsurface.C
+    SurfaceElements/quadsurfacequadratic.C
+    SurfaceElements/triangularsurface.C
+    SurfaceElements/triangularsurfacequadratic.C
     3D/space3delementevaluator.C
     PlaneStrain/planestrainelementevaluator.C
     Axisymmetry/axisymelementevaluator.C

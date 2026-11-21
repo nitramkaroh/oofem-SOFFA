@@ -209,7 +209,9 @@ namespace oofem {
     ENUM_ITEM_WITH_VALUE(IST_ShearDissWork, 161) \
     ENUM_ITEM_WITH_VALUE(IST_ShearDeltaDissWork, 162) \
     ENUM_ITEM_WITH_VALUE(IST_CompressionDissWork, 163) \
-    ENUM_ITEM_WITH_VALUE(IST_CompressionDeltaDissWork, 164)
+    ENUM_ITEM_WITH_VALUE(IST_CompressionDeltaDissWork, 164) \
+    ENUM_ITEM_WITH_VALUE(IST_GlobalDeformationGradientTensor, 165) /* Deformation gradient of a surface element in global coordinates */ \
+    ENUM_ITEM_WITH_VALUE(IST_AnisotropyDirection, 166) /* Fibre direction of the anisotropic surface material (global coordinates) */
 
 
 /**

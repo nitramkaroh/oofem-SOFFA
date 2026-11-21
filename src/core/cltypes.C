@@ -117,6 +117,7 @@ InternalStateValueType giveInternalStateValueType(InternalStateType type)
         return ISVT_TENSOR_S3;
 
     case IST_DeformationGradientTensor:
+    case IST_GlobalDeformationGradientTensor:
     case IST_FirstPKStressTensor:
     case IST_MacroSlipGradient:
     case IST_ReinfMembraneStress:
@@ -166,6 +167,7 @@ InternalStateValueType giveInternalStateValueType(InternalStateType type)
     case IST_LatticeCurvature:
     case IST_LatticeMoment:
     case IST_PlasticLatticeCurvature:
+    case IST_AnisotropyDirection:
         return ISVT_VECTOR;
 
     case IST_MaxEquivalentStrainLevel:

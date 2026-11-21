@@ -119,7 +119,7 @@ public:
      * @param gp Gauss point at which the stress is evaluated.
      * @param tStep Time step.
      */
-    void computeFirstPKStressVector(FloatArray &answer, GaussPoint *gp, TimeStep *tStep);
+    virtual void computeFirstPKStressVector(FloatArray &answer, GaussPoint *gp, TimeStep *tStep);
 
     /**
      * Computes the Cauchy stress tensor on Voigt format. This method will
