@@ -463,6 +463,8 @@ public:
  * The methods that need the tangents stop with an error when the area |A_1 x A_2| is zero or not finite
  * (e.g. coinciding control points). The surface gradient uses reciprocal cross products rather than
  * inverse metric combinations to avoid cancellation on skew patches and unnecessary squared norms.
+ * All services take the basis functions and their parametric derivatives from evalBasis, which
+ * NURBS3dSurfaceInterpolation replaces by the rational functions.
  */
 class OOFEM_EXPORT BSpline3dSurfaceInterpolation : public BSplineInterpolation
 {
