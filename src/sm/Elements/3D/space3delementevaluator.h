@@ -61,7 +61,8 @@ protected:
     double computeVolumeAround(GaussPoint *gp) override;
     void computeStressVector(FloatArray &answer, const FloatArray &strain, GaussPoint *gp, TimeStep *tStep) override;
     void computeConstitutiveMatrixAt(FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep) override;
-    //void computeConstitutiveMatrix_dPdF_At(FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep) override;
+    /// dP/dF of the material in the 3d mode, 9 x 9 (rows and columns as BH).
+    void computeConstitutiveMatrix_dPdF_At(FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep) override;
     void giveDofManDofIDMask(int inode, IntArray &answer) const {
         answer = { D_u, D_v, D_w };
     }

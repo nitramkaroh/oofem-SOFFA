@@ -114,7 +114,7 @@ NURBSSpace3dElement :: NURBSSpace3dElement(int n, Domain *aDomain) : IGAElement(
 
 void NURBSSpace3dElement :: initializeFrom(const std::shared_ptr<InputRecord> &ir, int priority)
 {
-    //PlaneStressStructuralElementEvaluator::initializeFrom(ir);
+    Space3dStructuralElementEvaluator :: initializeFrom(ir, priority); // nlgeo
     IGAElement :: initializeFrom(ir, priority);
 }
 

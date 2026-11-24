@@ -199,6 +199,7 @@ public:
     NURBSSpace3dElement(int n, Domain * aDomain);
 
     void initializeFrom(const std::shared_ptr<InputRecord> &ir, int priority) override;
+    void postInitialize() override { IGAElement :: postInitialize(); this->setupEvaluator(); }
     int checkConsistency() override;
 
     void giveCharacteristicMatrix(FloatMatrix &answer, CharType mtrx, TimeStep *tStep) override {
