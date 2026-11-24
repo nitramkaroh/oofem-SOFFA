@@ -211,7 +211,6 @@ public:
     // definition & identification
     const char *giveInputRecordName() const override { return _IFT_NURBSSpace3dElement_Name; }
     const char *giveClassName() const override { return "NURBSSpace3dElement"; }
-    Element_Geometry_Type giveGeometryType() const override {return EGT_unknown;}
 
 #ifdef __OOFEG
     // Graphics output

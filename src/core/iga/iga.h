@@ -91,6 +91,12 @@ public:
      * @return Number of created points.
      */
     int SetUpDummyPointsOnSquare(int nPoints, MaterialMode mode);
+    /**
+     * Creates n^3 points in a cube, with the largest n such that n^3 <= nPoints, with zero coordinates and
+     * weights, to be placed by the caller (the VTK export points of IGAElement).
+     * @return Number of created points.
+     */
+    int SetUpDummyPointsOnCube(int nPoints, MaterialMode mode);
 };
 
 
@@ -100,10 +106,12 @@ public:
 class OOFEM_EXPORT IGAElement : public Element, public VTKXMLExportModuleElementInterface
 {
 protected:
-    /// VTK export points, one rule per nonzero knot span (patches with two parametric directions only).
+    /// VTK export points, one rule per nonzero knot span (patches with two or three parametric directions).
     std::vector< std::unique_ptr< IGAIntegrationElement > > ExportIntegrationRulesArray;
     /// Number of export points per knot span and parametric direction (numexp).
     int numExportPoints = 2;
+    /// Set when the warning about VTK hexahedra that do not follow the geometry was given (once per element).
+    bool exportCellWarningGiven = false;
     static ParamKey IPK_IGAElement_numberOfExportPoints;
 #ifdef __MPI_PARALLEL_MODE
     static ParamKey IPK_IGAElement_knotSpanParallelMode;
@@ -122,10 +130,14 @@ public:
     Element_Geometry_Type giveGeometryType() const override { return EGT_Composite; }
     Interface *giveInterface(InterfaceType it) override;
     /**
-     * VTK export of a patch with two parametric directions sampled at the export points: numexp points per
-     * knot span and parametric direction, u index fastest, giving (numexp - 1)^2 quads per knot span. The
-     * positions and DisplacementVector (padded to 3 components) are interpolated from the control points of
-     * the span. The internal variables come from giveExportPointValue; a variable the element does not
+     * VTK export of a patch with two or three parametric directions sampled at the export points: numexp
+     * points per knot span and parametric direction, u index fastest, giving (numexp - 1)^2 quads or
+     * (numexp - 1)^3 hexahedra per knot span. A hexahedron with a negative volume of its own (a left-handed
+     * parametrization) is written top face first, so that its volume is positive in the VTK convention. If
+     * the Jacobian of a hexahedron, sampled at its corners, Gauss points and centre, changes sign or vanishes
+     * inside, the export points are too coarse for the patch: a warning (once per element) asks for a larger
+     * numexp. The positions and DisplacementVector (padded to 3 components) are interpolated from the control
+     * points of the span. The internal variables come from giveExportPointValue; a variable the element does not
      * export is written as zeros, and cell variables are not computed (zeros), as for other elements
      * without them. Other primary variables stop with an error.
      */
