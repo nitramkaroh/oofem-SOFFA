@@ -45,9 +45,10 @@ namespace oofem {
  * body (LinePlaneStrainSurface) or, through AxisymSurfaceElement, of an axisymmetric body.
  *
  * Unknowns D_u, D_v per node, rotated to the nodal frame of the element: u_t along the unit tangent t and
- * u_n along the in-plane normal n = (-t_y, t_x), to the left of the direction from node 1 to node 2. The
+ * u_n along the in-plane normal n = t x e_z = (t_y, -t_x), to the right of the direction from node 1 to node 2
+ * (as for the IGA curves). The
  * displacement gradient BH is assembled directly in the frame of the surface material (see
- * NLStructuralSurfaceElement::computeMaterialFrame): axis 1 = t, axis 2 = out of the plane (-z, the
+ * NLStructuralSurfaceElement::computeMaterialFrame): axis 1 = t, axis 2 = out of the plane (+z, the
  * circumferential direction for axisymmetry), axis 3 = n.
  * F, P and BH have 9 Voigt components (BH is 9 x 2 nno). The surface measure is the length times the thickness
  * (thick) of the cross section, as for the plane strain elements; AxisymSurfaceElement measures per radian,

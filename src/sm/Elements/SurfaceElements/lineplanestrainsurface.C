@@ -70,15 +70,16 @@ FEInterpolation *LinePlaneStrainSurface ::giveInterpolation() const { return &in
 
 FloatArray LinePlaneStrainSurface::giveNormal( GaussPoint *gp ) const
 {
-    // e1 = (X2 - X1) / |X2 - X1| in the xy plane; the normal (-e1_y, e1_x, 0) points to its left
+    // e1 = (X2 - X1) / |X2 - X1| in the xy plane; the normal e1 x e_z = (e1_y, -e1_x, 0) points to its right,
+    // as the normal of the IGA curves
     FloatArray e1, normal;
     e1 = Vec2( this->giveNode( 2 )->giveCoordinate( 1 ) - this->giveNode( 1 )->giveCoordinate( 1 ),
         this->giveNode( 2 )->giveCoordinate( 2 ) - this->giveNode( 1 )->giveCoordinate( 2 ) );
 
     e1.normalize();
     normal.resize( 3 );
-    normal.at( 1 ) = -e1.at( 2 );
-    normal.at( 2 ) = e1.at( 1 );
+    normal.at( 1 ) = e1.at( 2 );
+    normal.at( 2 ) = -e1.at( 1 );
 
     return normal;
 }
@@ -119,7 +120,7 @@ void LinePlaneStrainSurface ::computeLocalNodalCoordinates( std::vector<Coordina
 const FloatMatrix *
 LinePlaneStrainSurface ::computeGtoLRotationMatrix()
 // Returns the rotation matrix of the receiver of the size [2,2], rows e1 = (N2 - N1) / |N2 - N1| and
-// the in-plane normal e2 = (-e1_y, e1_x) (the third axis of the material frame, see computeMaterialFrame)
+// the in-plane normal e2 = (e1_y, -e1_x) (the third axis of the material frame, see computeMaterialFrame)
 // coords(local) = T * coords(global)
 {
     if ( GtoLRotationMatrix == NULL ) {
@@ -130,10 +131,10 @@ LinePlaneStrainSurface ::computeGtoLRotationMatrix()
         this->giveNode( 2 )->giveCoordinate( 2 ) - this->giveNode( 1 )->giveCoordinate( 2 ) );
         e1.normalize();
 
-        // e2 = e1 rotated by +90 degrees, the in-plane normal to the left of N1 -> N2
+        // e2 = e1 rotated by -90 degrees, the in-plane normal to the right of N1 -> N2 (as for the IGA curves)
         e2.resize( 2 );
-        e2.at( 1 ) = -e1.at( 2 );
-        e2.at( 2 ) = e1.at( 1 );
+        e2.at( 1 ) = e1.at( 2 );
+        e2.at( 2 ) = -e1.at( 1 );
 
         //
         GtoLRotationMatrix = new FloatMatrix( 2, 2 );

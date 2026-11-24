@@ -69,7 +69,7 @@ protected:
      * Frame of the surface material as a 3 x 3 global-to-element rotation: the rows are the axes e1, e2, e3
      * in global coordinates, e3 = the reference normal. It is the physical frame of computeLoadGToLRotationMtrx
      * (without nodal coordinate systems or master DOFs). The 2 x 2 rotation of a planar element (rows tangent
-     * and in-plane normal) is extended to the material order: e1 = tangent, e2 = -z, e3 = in-plane normal.
+     * and in-plane normal) is extended to the material order: e1 = tangent, e2 = +z, e3 = in-plane normal = e1 x e2.
      */
     void computeMaterialFrame( FloatMatrix &answer );
 public:

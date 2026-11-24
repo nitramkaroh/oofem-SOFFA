@@ -47,8 +47,8 @@ class FEI1dLin;
  * Two-node linear line element (FEI1dLin) in the (r, z) plane, x = radius, y = axis, carrying a surface energy
  * on the surface of revolution, given by a SimpleSurfaceCrossSection with a surface material; per radian.
  *
- * The frame is the tangent e1 = (N2 - N1) / |N2 - N1| and the in-plane normal e2 = (-e1_y, e1_x), to the left of
- * the direction N1 -> N2 (the IGA curves use the normal to the right); the unknowns D_u, D_v of each node are
+ * The frame is the tangent e1 = (N2 - N1) / |N2 - N1| and the in-plane normal e2 = (e1_y, -e1_x), to the right of
+ * the direction N1 -> N2 (as for the IGA curves); the unknowns D_u, D_v of each node are
  * rotated to (u_t, u_n). The in-plane normal is the third axis of the material frame (see
  * Structural2DSurfaceElement). BH is 9 x 4 with the hoop stretch 1 + u_R / R (see AxisymSurfaceElement),
  * 2 Gauss points by default (nip). No element specific input.
@@ -78,7 +78,7 @@ public:
     const char *giveInputRecordName() const override { return _IFT_AxiLineSurface_Name; }
     const char *giveClassName() const override { return "AxiLineSurface"; }
 
-    /// In-plane normal (-e1_y, e1_x, 0) in global coordinates.
+    /// In-plane normal e1 x e_z = (e1_y, -e1_x, 0) in global coordinates.
     FloatArray giveNormal( GaussPoint *gp ) const override;
 
     /// Vertex list geometry with the nodal coordinates in the element frame (see computeLocalNodalCoordinates).
