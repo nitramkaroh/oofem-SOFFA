@@ -1,0 +1,114 @@
+iga-nurbs3d-gradient-axisym.out
+nurbs3delement with a second gradient material: quarter of a barrel tube against the axisymmetric solution
+StaticStructural nsteps 2 deltat 0.5 rtolv 1.e-11 maxiter 6 manrmsteps 1 nmodules 1
+errorcheck
+domain 3d
+OutputManager tstep_all dofman_all
+ndofman 48 nelem 1 ncrosssect 1 nmat 1 nbc 4 nic 0 nltf 2 nset 4
+# Quarter of a thick barrel tube about the y axis: u along the axis (two knot spans), v the radius, w the quarter
+# circle (exact NURBS arc, two knot spans); degrees 2 2 2, C1, 6 x 6 x 6 Gauss points per knot span.
+# gradientmooneyrivlin (second gradient, nlgeo 1). The bottom ring is fixed, the top ring is pulled along the axis.
+# The symmetry on the cut planes includes the slope of the mirrored body: on z = 0 the first row of control points
+# has u_z = 0 (set 3) and the second row the u_x and u_y of the first one (doftype 1 with mastermask), so that
+# du_x/dz = du_y/dz = 0; likewise on x = 0 the fourth row has u_x = 0 (set 4) and the third row its u_y and u_z.
+# Reference values: the bsplineaxisymelement solution of the same cross-section, revolved to the control points
+# as u = (u_r c, u_y, u_r s) at the arc control point (c, s) of unit radius.
+node 1 coords 3 0.75 0.0 0.0
+node 2 coords 3 0.8348528137423857 0.375 0.0
+node 3 coords 3 0.8348528137423857 1.125 0.0
+node 4 coords 3 0.75 1.5 0.0
+node 5 coords 3 0.875 0.0 0.0
+node 6 coords 3 0.9598528137423857 0.375 0.0
+node 7 coords 3 0.9598528137423857 1.125 0.0
+node 8 coords 3 0.875 1.5 0.0
+node 9 coords 3 1.0 0.0 0.0
+node 10 coords 3 1.0848528137423856 0.375 0.0
+node 11 coords 3 1.0848528137423856 1.125 0.0
+node 12 coords 3 1.0 1.5 0.0
+node 13 coords 3 0.75 0.0 0.3106601717798213
+node 14 coords 3 0.8348528137423857 0.375 0.3458073580374356 doftype 3 1 1 0 mastermask 3 2 2 0
+node 15 coords 3 0.8348528137423857 1.125 0.3458073580374356 doftype 3 1 1 0 mastermask 3 3 3 0
+node 16 coords 3 0.75 1.5 0.3106601717798213
+node 17 coords 3 0.875 0.0 0.3624368670764582
+node 18 coords 3 0.9598528137423857 0.375 0.39758405333407254 doftype 3 1 1 0 mastermask 3 6 6 0
+node 19 coords 3 0.9598528137423857 1.125 0.39758405333407254 doftype 3 1 1 0 mastermask 3 7 7 0
+node 20 coords 3 0.875 1.5 0.3624368670764582
+node 21 coords 3 1.0 0.0 0.4142135623730951
+node 22 coords 3 1.0848528137423856 0.375 0.44936074863070935 doftype 3 1 1 0 mastermask 3 10 10 0
+node 23 coords 3 1.0848528137423856 1.125 0.44936074863070935 doftype 3 1 1 0 mastermask 3 11 11 0
+node 24 coords 3 1.0 1.5 0.4142135623730951
+node 25 coords 3 0.3106601717798213 0.0 0.75
+node 26 coords 3 0.3458073580374356 0.375 0.8348528137423857 doftype 3 0 1 1 mastermask 3 0 38 38
+node 27 coords 3 0.3458073580374356 1.125 0.8348528137423857 doftype 3 0 1 1 mastermask 3 0 39 39
+node 28 coords 3 0.3106601717798213 1.5 0.75
+node 29 coords 3 0.3624368670764582 0.0 0.875
+node 30 coords 3 0.39758405333407254 0.375 0.9598528137423857 doftype 3 0 1 1 mastermask 3 0 42 42
+node 31 coords 3 0.39758405333407254 1.125 0.9598528137423857 doftype 3 0 1 1 mastermask 3 0 43 43
+node 32 coords 3 0.3624368670764582 1.5 0.875
+node 33 coords 3 0.4142135623730951 0.0 1.0
+node 34 coords 3 0.44936074863070935 0.375 1.0848528137423856 doftype 3 0 1 1 mastermask 3 0 46 46
+node 35 coords 3 0.44936074863070935 1.125 1.0848528137423856 doftype 3 0 1 1 mastermask 3 0 47 47
+node 36 coords 3 0.4142135623730951 1.5 1.0
+node 37 coords 3 0.0 0.0 0.75
+node 38 coords 3 0.0 0.375 0.8348528137423857
+node 39 coords 3 0.0 1.125 0.8348528137423857
+node 40 coords 3 0.0 1.5 0.75
+node 41 coords 3 0.0 0.0 0.875
+node 42 coords 3 0.0 0.375 0.9598528137423857
+node 43 coords 3 0.0 1.125 0.9598528137423857
+node 44 coords 3 0.0 1.5 0.875
+node 45 coords 3 0.0 0.0 1.0
+node 46 coords 3 0.0 0.375 1.0848528137423856
+node 47 coords 3 0.0 1.125 1.0848528137423856
+node 48 coords 3 0.0 1.5 1.0
+nurbs3delement 1 nodes 48 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 crosssect 1 knotvectoru 3 0.0 0.5 1.0 knotvectorv 2 0.0 1.0 knotvectorw 3 0.0 0.5 1.0 degree 3 2 2 2 weights 48 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 nip 216 nlgeo 1
+SimpleCS 1 material 1
+gradientmooneyrivlin 1 d 1.0 c1 1.0 c2 0.5 k 10.0 omega 0.1 type 1
+BoundaryCondition 1 loadTimeFunction 1 dofs 3 1 2 3 values 3 0. 0. 0. set 1
+BoundaryCondition 2 loadTimeFunction 2 dofs 3 1 2 3 values 3 0. 0.25 0. set 2
+BoundaryCondition 3 loadTimeFunction 1 dofs 1 3 values 1 0. set 3
+BoundaryCondition 4 loadTimeFunction 1 dofs 1 1 values 1 0. set 4
+ConstantFunction 1 f(t) 1.0
+PiecewiseLinFunction 2 t 2 0. 1. f(t) 2 0. 1.
+Set 1 nodes 12 1 5 9 13 17 21 25 29 33 37 41 45
+Set 2 nodes 12 4 8 12 16 20 24 28 32 36 40 44 48
+Set 3 nodes 6 2 3 6 7 10 11
+Set 4 nodes 6 38 39 42 43 46 47
+#%BEGIN_CHECK% tolerance 1.e-8
+#NODE tStep 2 number 14 dof 1 unknown d value -0.0271481262
+#NODE tStep 2 number 14 dof 2 unknown d value 0.039571479547
+#NODE tStep 2 number 14 dof 3 unknown d value -0.011245122065056358
+#NODE tStep 2 number 15 dof 1 unknown d value -0.0271481262
+#NODE tStep 2 number 15 dof 2 unknown d value 0.21042852045
+#NODE tStep 2 number 15 dof 3 unknown d value -0.011245122065056358
+#NODE tStep 2 number 18 dof 1 unknown d value -0.037736525233
+#NODE tStep 2 number 18 dof 2 unknown d value 0.048478545487
+#NODE tStep 2 number 18 dof 3 unknown d value -0.015630980548343124
+#NODE tStep 2 number 19 dof 1 unknown d value -0.037736525233
+#NODE tStep 2 number 19 dof 2 unknown d value 0.20152145451
+#NODE tStep 2 number 19 dof 3 unknown d value -0.015630980548343124
+#NODE tStep 2 number 22 dof 1 unknown d value -0.04801820564
+#NODE tStep 2 number 22 dof 2 unknown d value 0.05857933203
+#NODE tStep 2 number 22 dof 3 unknown d value -0.019889792016908246
+#NODE tStep 2 number 23 dof 1 unknown d value -0.04801820564
+#NODE tStep 2 number 23 dof 2 unknown d value 0.19142066797
+#NODE tStep 2 number 23 dof 3 unknown d value -0.019889792016908246
+#NODE tStep 2 number 26 dof 1 unknown d value -0.011245122065056358
+#NODE tStep 2 number 26 dof 2 unknown d value 0.039571479547
+#NODE tStep 2 number 26 dof 3 unknown d value -0.0271481262
+#NODE tStep 2 number 27 dof 1 unknown d value -0.011245122065056358
+#NODE tStep 2 number 27 dof 2 unknown d value 0.21042852045
+#NODE tStep 2 number 27 dof 3 unknown d value -0.0271481262
+#NODE tStep 2 number 30 dof 1 unknown d value -0.015630980548343124
+#NODE tStep 2 number 30 dof 2 unknown d value 0.048478545487
+#NODE tStep 2 number 30 dof 3 unknown d value -0.037736525233
+#NODE tStep 2 number 31 dof 1 unknown d value -0.015630980548343124
+#NODE tStep 2 number 31 dof 2 unknown d value 0.20152145451
+#NODE tStep 2 number 31 dof 3 unknown d value -0.037736525233
+#NODE tStep 2 number 34 dof 1 unknown d value -0.019889792016908246
+#NODE tStep 2 number 34 dof 2 unknown d value 0.05857933203
+#NODE tStep 2 number 34 dof 3 unknown d value -0.04801820564
+#NODE tStep 2 number 35 dof 1 unknown d value -0.019889792016908246
+#NODE tStep 2 number 35 dof 2 unknown d value 0.19142066797
+#NODE tStep 2 number 35 dof 3 unknown d value -0.04801820564
+#%END_CHECK%

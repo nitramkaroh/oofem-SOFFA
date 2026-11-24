@@ -4,7 +4,10 @@
 # - nlgeo 1 is read by the element (no unread token) and gives the St. Venant-Kirchhoff value of IsoLE
 #   (stretch 1.2: lateral stretch sqrt(1 - 2 nu 0.22));
 # - nlgeo other than 0 or 1 is rejected, and nlgeo 1 requires the total Lagrangian formulation;
-# - a second gradient material is rejected (nurbs3delement provides no second gradient).
+# - a second gradient material is rejected on a trilinear patch (the second gradient needs degree >= 2 and C1
+#   continuity; see iga-nurbs3d-gradient-axisym.in for a supported patch) and on a Lagrange element (lspace),
+#   which would otherwise drop its gradient energy; a negative or infinite omega is rejected;
+# - bulk_ltf of simopistermat must be a defined function.
 # The inputs are generated into a temporary directory, so nothing is written to the test directory.
 # Run by ctest as: bash iga-nurbs3d-checks.sh <oofem executable> [oofem options, e.g. -Werror]
 #
