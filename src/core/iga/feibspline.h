@@ -433,7 +433,8 @@ public:
 
     /**
      * Unit normal of the whole reference curve at xi, answer = (Y_,xi, -X_,xi) / |X_,xi| (two components):
-     * the tangent rotated clockwise in the xy plane, i.e. opposite to LinePlaneStrainSurface::giveNormal.
+     * the tangent rotated clockwise in the xy plane, the same as LinePlaneStrainSurface::giveNormal and
+     * AxiLineSurface::giveNormal.
      * @return |X_,xi|.
      */
     double evalCurveNormal( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;
