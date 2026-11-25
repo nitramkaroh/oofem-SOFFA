@@ -201,6 +201,12 @@ public:
     void initializeFrom(InputRecord &ir) override;
     void postInitialize() override { IGAElement :: postInitialize(); this->setupEvaluator(); }
     int checkConsistency() override;
+    /// Second gradient materials need degree >= 2 and C1 continuity in all three directions.
+    bool supportsSecondGradient() const override
+    {
+        return this->interpolation.giveInterpolationOrder() >= 2 && this->interpolation.giveMinimalContinuity( 1 ) >= 1 &&
+               this->interpolation.giveMinimalContinuity( 2 ) >= 1 && this->interpolation.giveMinimalContinuity( 3 ) >= 1;
+    }
 
     void giveCharacteristicMatrix(FloatMatrix &answer, CharType mtrx, TimeStep *tStep) override {
         Space3dStructuralElementEvaluator :: giveCharacteristicMatrix(answer, mtrx, tStep);

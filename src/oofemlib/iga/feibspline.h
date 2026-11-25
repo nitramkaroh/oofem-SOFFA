@@ -197,11 +197,12 @@ public:
 
     /**
      * Nonzero basis functions of the knot span with their first and second derivatives with respect
-     * to the parameters (nsd = 2 only): answer is count x 6 with the columns N, N_,u, N_,v, N_,uu,
-     * N_,vv, N_,uv. The knot span is taken from the geometry wrapper when given, otherwise found from lcoords.
+     * to the parameters: for nsd = 2 answer is count x 6 with the columns N, N_,u, N_,v, N_,uu, N_,vv, N_,uv,
+     * for nsd = 3 count x 10 with N, N_,u, N_,v, N_,w, N_,uu, N_,vv, N_,ww, N_,vw, N_,uw, N_,uv. The knot span is
+     * taken from the geometry wrapper when given, otherwise found from lcoords.
      * The control points of the rows are given by giveKnotSpanBasisFuncMask.
-     * NURBS and T-splines stop with an error (the rational functions are not implemented).
-     * Needs degree >= 2 in both directions (dersBasisFuns gives derivatives only up to the degree). It is not
+     * NURBSInterpolation overrides it with the rational functions; T-splines stop with an error.
+     * Needs degree >= 2 in all directions (dersBasisFuns gives derivatives only up to the degree). It is not
      * checked here; the elements require it through supportsSecondGradient before they use the second gradient.
      */
     virtual void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;

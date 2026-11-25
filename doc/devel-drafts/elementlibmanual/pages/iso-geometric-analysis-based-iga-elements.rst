@@ -52,7 +52,7 @@ One weight per control point, finite and positive.
 One weight per control point, finite and positive. Patch with three parametric
 directions (material mode 3d, dofs :math:`u, v, w` per control point); both the small
 strain (:param:`nlgeo` 0) and the large strain formulation (:param:`nlgeo` 1) are
-implemented.
+implemented. Second gradient materials are supported (see below).
 
 **Keyword**: :param:`tsplineplanestresselement`  **Parameters**:
 :elemparam:`localindexknotvectoru{ia}` :elemparam:`localindexknotvectorv{ia}`
@@ -158,14 +158,14 @@ Second gradient materials
 
 The elements :param:`bsplineplanestrainelement`, :param:`bsplineaxisymelement`,
 :param:`bsplineplanestrainsurfaceelement`, :param:`bsplineaxisymsurfaceelement`,
-:param:`bspline3dsurfaceelement` and :param:`nurbs3dsurfaceelement`
+:param:`bspline3dsurfaceelement`, :param:`nurbs3dsurfaceelement` and :param:`nurbs3delement`
 support materials depending also on the gradient of the deformation gradient (e.g.
 :param:`gradientsimopistermat` and :param:`gradientmooneyrivlin` in the bulk, bending of
 :param:`surfacetensionmat2` on the surfaces). Such a material is detected automatically
 from the cross section of the element; an element that does not support the second
 gradient stops with an error. The second gradient needs :math:`C^1` continuity of the
 interpolation, i.e. degree at least 2 and internal knot multiplicities at most degree
-minus 1 in every parametric direction; the six elements check it and stop with an error
+minus 1 in every parametric direction; the seven elements check it and stop with an error
 otherwise. It is implemented only for :param:`nlgeo` 1.
 
 Export to VTK

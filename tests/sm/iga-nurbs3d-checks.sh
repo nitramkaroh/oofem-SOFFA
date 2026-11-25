@@ -4,7 +4,8 @@
 # - nlgeo 1 is read by the element (no unread token) and gives the St. Venant-Kirchhoff value of IsoLE
 #   (stretch 1.2: lateral stretch sqrt(1 - 2 nu 0.22));
 # - nlgeo other than 0 or 1 is rejected;
-# - a second gradient material is rejected (nurbs3delement provides no second gradient).
+# - a second gradient material is rejected on a trilinear patch (the second gradient needs degree >= 2 and C1
+#   continuity; see iga-nurbs3d-gradient-axisym.in for a supported patch).
 # The inputs are generated into a temporary directory, so nothing is written to the test directory.
 # Run by ctest as: bash iga-nurbs3d-checks.sh <oofem executable> [oofem options, e.g. -Werror]
 #

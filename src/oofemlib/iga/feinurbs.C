@@ -134,6 +134,57 @@ void NURBSInterpolation :: evalN(FloatArray &answer, const FloatArray &lcoords, 
 }
 
 
+void NURBSInterpolation :: evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const
+{
+    // the B-spline basis of the knot span with its derivatives, rows in the order of the knot span mask
+    BSplineInterpolation :: evalSecondDerivatives(answer, lcoords, cellgeo);
+
+    const FEIIGAElementGeometryWrapper &gw = static_cast< const FEIIGAElementGeometryWrapper & >(cellgeo);
+    IntArray span(nsd), mask;
+    if ( gw.knotSpan ) {
+        span = * gw.knotSpan;
+    } else {
+        for ( int i = 0; i < nsd; i++ ) {
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
+        }
+    }
+    this->giveKnotSpanBasisFuncMask(span, mask);
+
+    // parametric directions (a, b) of the second derivative columns 1 + nsd, ...
+    const int pa2[3] = { 0, 1, 0 }, pb2[3] = { 0, 1, 1 };
+    const int pa3[6] = { 0, 1, 2, 1, 0, 0 }, pb3[6] = { 0, 1, 2, 2, 2, 1 };
+    const int *pa = nsd == 2 ? pa2 : pa3, *pb = nsd == 2 ? pb2 : pb3;
+    const int nsecond = nsd == 2 ? 3 : 6, ncol = 1 + nsd + nsecond, nno = answer.giveNumberOfRows();
+
+    // weight function W = sum w N and its derivatives
+    FloatArray W(ncol);
+    W.zero();
+    for ( int r = 0; r < nno; r++ ) {
+        double w = this->weights.at( mask.at(r + 1) );
+        for ( int c = 0; c < ncol; c++ ) {
+            W[c] += w * answer(r, c);
+        }
+    }
+
+    for ( int r = 0; r < nno; r++ ) {
+        double w = this->weights.at( mask.at(r + 1) );
+        double R = w * answer(r, 0) / W[0];
+        double Ra[3] = { 0., 0., 0. };
+        for ( int a = 0; a < nsd; a++ ) {
+            Ra[a] = ( w * answer(r, 1 + a) - R * W[1 + a] ) / W[0];
+        }
+        for ( int c = 0; c < nsecond; c++ ) {
+            int col = 1 + nsd + c, a = pa[c], b = pb[c];
+            answer(r, col) = ( w * answer(r, col) - Ra[a] * W[1 + b] - Ra[b] * W[1 + a] - R * W[col] ) / W[0];
+        }
+        answer(r, 0) = R;
+        for ( int a = 0; a < nsd; a++ ) {
+            answer(r, 1 + a) = Ra[a];
+        }
+    }
+}
+
+
 double NURBSInterpolation :: evaldNdx(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const
 {
     const FEIIGAElementGeometryWrapper &gw = static_cast< const FEIIGAElementGeometryWrapper& >(cellgeo);

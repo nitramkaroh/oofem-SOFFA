@@ -791,7 +791,7 @@ int BSplineInterpolation :: findSpan(int n, int p, double u, const FloatArray &U
 
 void BSplineInterpolation::evalSecondDerivatives( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    if ( nsd != 2 ) {
+    if ( nsd != 2 && nsd != 3 ) {
         OOFEM_ERROR( "evalSecondDerivatives not implemented for nsd = %d", nsd );
     }
 
@@ -812,6 +812,33 @@ void BSplineInterpolation::evalSecondDerivatives( FloatMatrix &answer, const Flo
     // compute second derivatives of basis functions in each parametric direction
     for ( int i = 0; i < nsd; i++ ) {
         this->dersBasisFuns( 2, lcoords[i], span[i], degree[i], knotVector[i], ders[i] );
+    }
+
+    if ( nsd == 3 ) {
+        // N(u, v, w) = N_k(u) N_l(v) N_m(w); rows with the u index fastest, then v, then w (the knot span mask)
+        answer.resize( count, 10 ); // N, N_,u, N_,v, N_,w, N_,uu, N_,vv, N_,ww, N_,vw, N_,uw, N_,uv
+        int row = 0;
+        for ( int m = 0; m <= degree[2]; m++ ) {
+            for ( int l = 0; l <= degree[1]; l++ ) {
+                for ( int k = 0; k <= degree[0]; k++ ) {
+                    const double u0 = ders[0]( 0, k ), u1 = ders[0]( 1, k ), u2 = ders[0]( 2, k );
+                    const double v0 = ders[1]( 0, l ), v1 = ders[1]( 1, l ), v2 = ders[1]( 2, l );
+                    const double w0 = ders[2]( 0, m ), w1 = ders[2]( 1, m ), w2 = ders[2]( 2, m );
+                    answer( row, 0 ) = u0 * v0 * w0;
+                    answer( row, 1 ) = u1 * v0 * w0;
+                    answer( row, 2 ) = u0 * v1 * w0;
+                    answer( row, 3 ) = u0 * v0 * w1;
+                    answer( row, 4 ) = u2 * v0 * w0;
+                    answer( row, 5 ) = u0 * v2 * w0;
+                    answer( row, 6 ) = u0 * v0 * w2;
+                    answer( row, 7 ) = u0 * v1 * w1;
+                    answer( row, 8 ) = u1 * v0 * w1;
+                    answer( row, 9 ) = u1 * v1 * w0;
+                    row++;
+                }
+            }
+        }
+        return;
     }
 
     answer.resize( count, 6 ); // 6 columns for all derivatives, 1 - N, 2 - dN/du, 3 - dN/dv, 4 - d2N/du2, 5 - d2N/dv2,6 - d2N/dudv

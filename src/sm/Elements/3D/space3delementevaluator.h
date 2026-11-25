@@ -67,6 +67,12 @@ protected:
 
     /// dP/dF of the material in the 3d mode, 9 x 9 (rows and columns as BH).
     void computeConstitutiveMatrix_dPdF_At(FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep) override;
+    /**
+     * Second gradient matrix, grad F = G x, 27 x (3 nno) (component order of StructuralElementEvaluator::computeGMatrixAt):
+     * the second derivatives of the basis functions with respect to the reference coordinates,
+     * N_,jk = (J^-1)_bj (N_,bc - N_,m X_m,bc) (J^-1)_ck with J_mb = X_m,b (rational functions for NURBS).
+     */
+    void computeGMatrixAt(GaussPoint *gp, FloatMatrix &answer) override;
 
     void giveDofManDofIDMask(int inode, IntArray &answer) const {
         answer = { D_u, D_v, D_w };
