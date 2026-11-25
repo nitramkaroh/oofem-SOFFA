@@ -49,7 +49,10 @@ The supported **IGAElement** values are following:
 One weight per control point, finite and positive.
 
 **Keyword**: :param:`nurbs3delement`  **Parameters**: :elemparam:`weights{ra}`
-One weight per control point, finite and positive.
+One weight per control point, finite and positive. Patch with three parametric
+directions (material mode 3d, dofs :math:`u, v, w` per control point); both the small
+strain (:param:`nlgeo` 0) and the large strain formulation (:param:`nlgeo` 1) are
+implemented.
 
 **Keyword**: :param:`tsplineplanestresselement`  **Parameters**:
 :elemparam:`localindexknotvectoru{ia}` :elemparam:`localindexknotvectorv{ia}`

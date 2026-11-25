@@ -1,0 +1,123 @@
+iga-nurbs3d-nlgeo-curved.out
+nurbs3delement with nlgeo 1, quarter of a thick tube (NURBS weights sqrt(2)/2, degrees 2 2 1, two spans along z, perturbed interior control point) with the affine displacement of a homogeneous F = R U prescribed on the boundary control points only; the free interior control point deviates from the affine field by up to 7.5e-4, because the 3 x 3 x 3 Gauss rule does not integrate the rational basis exactly. Reference values from an independent energy computation (rational basis, complex step, same Gauss rule)
+StaticStructural nsteps 2 deltat 1.0 maxiter 20 manrmsteps 1 rtolv 1.e-12 rtolf 1.e-12 nmodules 1
+errorcheck
+domain 3d
+OutputManager tstep_all dofman_all
+ndofman 27 nelem 1 ncrosssect 1 nmat 1 nbc 1 nic 0 nltf 1 nset 1
+node 1 coords 3 1.0 0.0 0.0
+node 2 coords 3 1.0 1.0 0.0
+node 3 coords 3 0.0 1.0 0.0
+node 4 coords 3 1.5 0.0 0.0
+node 5 coords 3 1.5 1.5 0.0
+node 6 coords 3 0.0 1.5 0.0
+node 7 coords 3 2.0 0.0 0.0
+node 8 coords 3 2.0 2.0 0.0
+node 9 coords 3 0.0 2.0 0.0
+node 10 coords 3 1.0 0.0 0.5
+node 11 coords 3 1.0 1.0 0.5
+node 12 coords 3 0.0 1.0 0.5
+node 13 coords 3 1.5 0.0 0.5
+node 14 coords 3 1.55 1.47 0.53
+node 15 coords 3 0.0 1.5 0.5
+node 16 coords 3 2.0 0.0 0.5
+node 17 coords 3 2.0 2.0 0.5
+node 18 coords 3 0.0 2.0 0.5
+node 19 coords 3 1.0 0.0 1.0
+node 20 coords 3 1.0 1.0 1.0
+node 21 coords 3 0.0 1.0 1.0
+node 22 coords 3 1.5 0.0 1.0
+node 23 coords 3 1.5 1.5 1.0
+node 24 coords 3 0.0 1.5 1.0
+node 25 coords 3 2.0 0.0 1.0
+node 26 coords 3 2.0 2.0 1.0
+node 27 coords 3 0.0 2.0 1.0
+nurbs3delement 1 crossSect 1 nodes 27 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 knotvectoru 2 0.0 1.0 knotmultiplicityu 2 3 3 knotvectorv 2 0.0 1.0 knotmultiplicityv 2 3 3 knotvectorw 3 0.0 0.5 1.0 knotmultiplicityw 3 2 1 2 degree 3 2 2 1 weights 27 1.0 0.7071067811865476 1.0 1.0 0.7071067811865476 1.0 1.0 0.7071067811865476 1.0 1.0 0.7071067811865476 1.0 1.0 0.7071067811865476 1.0 1.0 0.7071067811865476 1.0 1.0 0.7071067811865476 1.0 1.0 0.7071067811865476 1.0 1.0 0.7071067811865476 1.0 nip 27 nlgeo 1
+SimpleCS 1 material 1
+IsoLE 1 d 0. E 1000.0 n 0.3 tAlpha 0.
+PrescribedGradient 1 loadTimeFunction 1 dofs 3 1 2 3 ccoord 3 0. 0. 0. gradient 3 3 {-0.029458505075019015 -0.19086324363677765 0.29832612775785927; 0.3676661834987732 -0.11126659189924182 -0.0728191242783229; -0.30293693096126373 0.2066982137176307 0.07865606039939332} set 1
+PiecewiseLinFunction 1 t 3 0. 1. 2. f(t) 3 0. 0.5 1.
+Set 1 nodes 26 1 2 3 4 5 6 7 8 9 10 11 12 13 15 16 17 18 19 20 21 22 23 24 25 26 27
+#%BEGIN_CHECK% tolerance 1e-08
+#NODE tStep 2 number 14 dof 1 unknown d value -0.16737165298314083
+#NODE tStep 2 number 14 dof 2 unknown d value 0.3680698759568226
+#NODE tStep 2 number 14 dof 3 unknown d value -0.12415417386691979
+#REACTION tStep 2 number 1 dof 1 value -26.83263098869683
+#REACTION tStep 2 number 1 dof 2 value -18.716893052452487
+#REACTION tStep 2 number 1 dof 3 value -48.32927325586278
+#REACTION tStep 2 number 2 dof 1 value -16.378943986502854
+#REACTION tStep 2 number 2 dof 2 value -11.123640659254388
+#REACTION tStep 2 number 2 dof 3 value -36.612686372598404
+#REACTION tStep 2 number 3 dof 1 value -28.139516664095524
+#REACTION tStep 2 number 3 dof 2 value -19.306449299021544
+#REACTION tStep 2 number 3 dof 3 value -46.91473728942224
+#REACTION tStep 2 number 4 dof 1 value -9.570892960688374
+#REACTION tStep 2 number 4 dof 2 value -6.702145372060764
+#REACTION tStep 2 number 4 dof 3 value -64.53629149019733
+#REACTION tStep 2 number 5 dof 1 value -5.182932433002628
+#REACTION tStep 2 number 5 dof 2 value -2.663886819413523
+#REACTION tStep 2 number 5 dof 3 value -46.137953930414355
+#REACTION tStep 2 number 6 dof 1 value -17.825600093078947
+#REACTION tStep 2 number 6 dof 2 value -10.445794507180553
+#REACTION tStep 2 number 6 dof 3 value -55.65023558904152
+#REACTION tStep 2 number 7 dof 1 value 25.999604491665902
+#REACTION tStep 2 number 7 dof 2 value 17.833741229196278
+#REACTION tStep 2 number 7 dof 3 value -86.74672525437802
+#REACTION tStep 2 number 8 dof 1 value 17.99516189724257
+#REACTION tStep 2 number 8 dof 2 value 14.621096114715222
+#REACTION tStep 2 number 8 dof 3 value -57.50002908552734
+#REACTION tStep 2 number 9 dof 1 value 3.8819959697982864
+#REACTION tStep 2 number 9 dof 2 value 7.787443031371299
+#REACTION tStep 2 number 9 dof 3 value -62.92917952696193
+#REACTION tStep 2 number 10 dof 1 value -42.327738872585215
+#REACTION tStep 2 number 10 dof 2 value -31.648418149782675
+#REACTION tStep 2 number 10 dof 3 value 5.322176538875851
+#REACTION tStep 2 number 11 dof 1 value -24.16968498857916
+#REACTION tStep 2 number 11 dof 2 value -17.86197042833016
+#REACTION tStep 2 number 11 dof 3 value 3.725341636535022
+#REACTION tStep 2 number 12 dof 1 value -44.9490472321442
+#REACTION tStep 2 number 12 dof 2 value -32.82982618984321
+#REACTION tStep 2 number 12 dof 3 value 8.128205765826305
+#REACTION tStep 2 number 13 dof 1 value -5.477629484387849
+#REACTION tStep 2 number 13 dof 2 value -6.390665783321184
+#REACTION tStep 2 number 13 dof 3 value -6.761624081234833
+#REACTION tStep 2 number 15 dof 1 value -21.996053130993182
+#REACTION tStep 2 number 15 dof 2 value -13.8874489551231
+#REACTION tStep 2 number 15 dof 3 value 10.997572355198447
+#REACTION tStep 2 number 16 dof 1 value 67.79346962230902
+#REACTION tStep 2 number 16 dof 2 value 43.77335610678117
+#REACTION tStep 2 number 16 dof 3 value -30.848693105423816
+#REACTION tStep 2 number 17 dof 1 value 47.94717140201759
+#REACTION tStep 2 number 17 dof 2 value 35.364771996856966
+#REACTION tStep 2 number 17 dof 3 value -7.384606266663746
+#REACTION tStep 2 number 18 dof 1 value 23.593043280146833
+#REACTION tStep 2 number 18 dof 2 value 23.678545917223673
+#REACTION tStep 2 number 18 dof 3 value 16.78321966769431
+#REACTION tStep 2 number 19 dof 1 value -15.558906796245145
+#REACTION tStep 2 number 19 dof 2 value -12.947119696184282
+#REACTION tStep 2 number 19 dof 3 value 53.65917150387477
+#REACTION tStep 2 number 20 dof 1 value -7.857940150678072
+#REACTION tStep 2 number 20 dof 2 value -6.763377904976856
+#REACTION tStep 2 number 20 dof 3 value 40.34467018226236
+#REACTION tStep 2 number 21 dof 1 value -16.86055556878893
+#REACTION tStep 2 number 21 dof 2 value -13.538110807763577
+#REACTION tStep 2 number 21 dof 3 value 55.045505374373114
+#REACTION tStep 2 number 22 dof 1 value 3.938646536142011
+#REACTION tStep 2 number 22 dof 2 value 0.22312563269216196
+#REACTION tStep 2 number 22 dof 3 value 57.79442614481623
+#REACTION tStep 2 number 23 dof 1 value 5.025616455762068
+#REACTION tStep 2 number 23 dof 2 value 2.5693907241103835
+#REACTION tStep 2 number 23 dof 3 value 46.157072120046884
+#REACTION tStep 2 number 24 dof 1 value -4.304856500284967
+#REACTION tStep 2 number 24 dof 2 value -3.525319953920193
+#REACTION tStep 2 number 24 dof 3 value 66.66131208304567
+#REACTION tStep 2 number 25 dof 1 value 41.741165625356004
+#REACTION tStep 2 number 25 dof 2 value 25.914550537907957
+#REACTION tStep 2 number 25 dof 3 value 55.8953366247239
+#REACTION tStep 2 number 26 dof 1 value 29.88044158917217
+#REACTION tStep 2 number 26 dof 2 value 20.72337253553173
+#REACTION tStep 2 number 26 dof 3 value 50.120129489762654
+#REACTION tStep 2 number 27 dof 1 value 19.63661298113948
+#REACTION tStep 2 number 27 dof 2 value 15.8616737522417
+#REACTION tStep 2 number 27 dof 3 value 79.71789576069077
+#%END_CHECK%
