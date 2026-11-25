@@ -107,9 +107,9 @@ reference surface (the reference shape is then free of bending stress), 2 the va
 of the normal. The bending term needs the second gradient of the deformation, so only the
 IGA surface elements of degree at least 2 with at least :math:`C^1` continuity accept this
 material. Each interior knot must have multiplicity at most the degree minus one. All other
-surface elements reject it, even with :math:`\omega = 0`. The planar IGA curve uses the normal
-obtained by rotating its oriented tangent clockwise; the Lagrange planar line uses the
-opposite rotation; the IGA surface in space uses
+surface elements reject it, even with :math:`\omega = 0`. The planar elements, the IGA curve and
+the Lagrange line, use the normal obtained by rotating the oriented tangent clockwise,
+:math:`\mathbf{n} = \mathbf{t} \times \mathbf{e}_z`; the IGA surface in space uses
 :math:`\mathbf{N} = \mathbf{X}_{,\xi} \times \mathbf{X}_{,\eta} / |\mathbf{X}_{,\xi} \times \mathbf{X}_{,\eta}|`
 (for a curve extruded along :math:`z`, with :math:`\eta` along :math:`z`, the same as the IGA curve).
 A change of orientation must also change the sign of a prescribed

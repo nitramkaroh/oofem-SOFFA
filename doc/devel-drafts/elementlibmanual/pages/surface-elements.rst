@@ -38,8 +38,10 @@ over the reference surface.
 * The planar elements :param:`lineplanestrainsurface` and :param:`axilinesurface` are
   straight segments in the :math:`xy` plane. :math:`\mathbf{e}_1` is the unit tangent from
   node 1 to node 2, :math:`\mathbf{e}_2` the out-of-plane direction (the circumferential
-  direction of the axisymmetric element) and :math:`\mathbf{e}_3 = (-e_{1y}, e_{1x})` the
-  in-plane normal, which points to the left of the direction from node 1 to node 2. The
+  direction of the axisymmetric element, :math:`\mathbf{e}_2 = \mathbf{e}_z`) and
+  :math:`\mathbf{e}_3 = \mathbf{e}_1 \times \mathbf{e}_z = (e_{1y}, -e_{1x})` the in-plane normal,
+  which points to the right of the direction from node 1 to node 2, as the normal of the IGA
+  curves (outwards for a boundary traversed counterclockwise). The
   out-of-plane stretch is 1 in plane strain and :math:`r/R = 1 + u_r/R` in axisymmetry, where
   :math:`x` is the radius and :math:`y` the axis of rotation. The energy is per unit length
   of the segment in plane strain (and unit thickness: the cross section thickness is not

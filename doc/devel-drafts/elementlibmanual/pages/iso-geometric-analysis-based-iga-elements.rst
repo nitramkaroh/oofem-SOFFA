@@ -145,7 +145,7 @@ normal and tangential tensors, which the normal part does not reach.
 The normal of the curves is :math:`\mathbf{n} = (t_y, -t_x)/|\mathbf{t}|` with the
 tangent :math:`\mathbf{t} = \partial \mathbf{X}/\partial \xi`, so it points to the
 right of the direction given by the order of the nodes (outwards for a boundary
-traversed counterclockwise). Isotropic surface energies do not depend on this
+traversed counterclockwise), the same as for the planar Lagrange surface elements. Isotropic surface energies do not depend on this
 orientation; the sign of the curvature, and so a prescribed spontaneous curvature of a
 bending material, does.
 

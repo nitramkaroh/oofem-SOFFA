@@ -103,13 +103,13 @@ void NLStructuralSurfaceElement::computeMaterialFrame( FloatMatrix &answer )
     if ( R.giveNumberOfRows() == 3 && R.giveNumberOfColumns() == 3 ) {
         answer = R;
     } else if ( R.giveNumberOfRows() == 2 && R.giveNumberOfColumns() == 2 ) {
-        // The nodal frame is (tangent t, left normal n). The material axes are (tangent, out of plane, normal):
-        // rows e1 = (t_x, t_y, 0), e2 = (0, 0, -1), e3 = (n_x, n_y, 0). Choosing the second axis opposite to
-        // global z makes this a right-handed spatial frame (e1 x e2 = e3).
+        // The nodal frame is (tangent t, right normal n = t x e_z). The material axes are (tangent, out of plane,
+        // normal): rows e1 = (t_x, t_y, 0), e2 = (0, 0, 1), e3 = (n_x, n_y, 0), a right-handed spatial frame
+        // (e1 x e2 = e3).
         answer.resize( 3, 3 );
         answer.at( 1, 1 ) = R.at( 1, 1 );
         answer.at( 1, 2 ) = R.at( 1, 2 );
-        answer.at( 2, 3 ) = -1.;
+        answer.at( 2, 3 ) = 1.;
         answer.at( 3, 1 ) = R.at( 2, 1 );
         answer.at( 3, 2 ) = R.at( 2, 2 );
     } else {
