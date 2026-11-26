@@ -66,6 +66,9 @@ Set 1 nodes 12 1 5 9 13 17 21 25 29 33 37 41 45
 Set 2 nodes 12 4 8 12 16 20 24 28 32 36 40 44 48
 Set 3 nodes 6 2 3 6 7 10 11
 Set 4 nodes 6 38 39 42 43 46 47
+# The companion iga-nurbs3d-gradient-checks.sh also compares every free rotated displacement and all
+# generalized end-ring reactions against an independently reconstructed axisymmetric model, at both steps.
+# It repeats that comparison with a bending surface on the outer face and rejects degree 1/C0 in each direction.
 #%BEGIN_CHECK% tolerance 1.e-8
 #NODE tStep 2 number 14 dof 1 unknown d value -0.0271481262
 #NODE tStep 2 number 14 dof 2 unknown d value 0.039571479547

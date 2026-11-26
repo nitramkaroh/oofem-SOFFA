@@ -13,6 +13,7 @@ case "$OOFEM" in
     *) OOFEM="$PWD/$OOFEM" ;;
 esac
 echo "target executable: $OOFEM"
+source "$(dirname -- "$0")/helpers/finite-analysis.sh" || exit 1
 
 WORK=$(mktemp -d) || exit 1
 trap 'cd / && rm -rf "$WORK"' EXIT
@@ -52,18 +53,12 @@ EOF
 
 failures=0
 
-# The analysis must finish and give no NaN.
 expect_run() {
     write_input "$1" "$2" "$3" "$4"
-    if ! "$OOFEM" -f "$1.in" > "$1.log" 2>&1; then
-        echo "FAIL $1: $3 $4 should run"
-        cat "$1.log"
-        failures=$((failures + 1))
-    elif grep -qi 'nan' "$1.out"; then
-        echo "FAIL $1: $3 $4 runs, but gives NaN"
-        failures=$((failures + 1))
-    else
+    if run_finite_analysis "$OOFEM" "$1"; then
         echo "OK   $1: $3 $4 runs"
+    else
+        failures=$((failures + 1))
     fi
 }
 

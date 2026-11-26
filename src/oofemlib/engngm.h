@@ -240,6 +240,7 @@ protected:
     std :: unique_ptr< TimeStep > currentStep;
     /// Previous time step.
     std :: unique_ptr< TimeStep > previousStep;
+    int restoredStepNumber = -1; ///< Last completed step read from a context, or -1 for a fresh analysis.
     /// Receivers id.
     int number;
 
@@ -257,6 +258,8 @@ protected:
 
     /// Export module manager.
     ExportModuleManager exportModuleManager;
+    /// Finalize export modules for this model and its active subproblems.
+    void terminateExportModules();
     /// Initialization module manager.
     InitModuleManager initModuleManager;
     /// Monitor manager.
@@ -690,6 +693,7 @@ public:
      * @exception ContextIOERR exception if error encountered.
      */
     virtual void restoreContext(DataStream &stream, ContextMode mode);
+    int giveRestoredStepNumber() const { return restoredStepNumber; }
     /**
      * Updates domain links after the domains of receiver have changed. Used mainly after
      * restoring context - the domains may change and this service is then used

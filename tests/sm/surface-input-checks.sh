@@ -21,6 +21,7 @@ case "$OOFEM" in
     *) OOFEM="$PWD/$OOFEM" ;;
 esac
 echo "target executable: $OOFEM"
+source "$(dirname -- "$0")/helpers/finite-analysis.sh" || exit 1
 
 WORK=$(mktemp -d) || exit 1
 trap 'cd / && rm -rf "$WORK"' EXIT
@@ -58,18 +59,12 @@ EOF
 
 failures=0
 
-# The analysis must finish and give no NaN.
 expect_run() {
     write_input "$1" "$2" "$3"
-    if ! "$OOFEM" -f "$1.in" > "$1.log" 2>&1; then
-        echo "FAIL $1: should run"
-        cat "$1.log"
-        failures=$((failures + 1))
-    elif grep -qi 'nan' "$1.out"; then
-        echo "FAIL $1: runs, but gives NaN"
-        failures=$((failures + 1))
-    else
+    if run_finite_analysis "$OOFEM" "$1"; then
         echo "OK   $1: runs"
+    else
+        failures=$((failures + 1))
     fi
 }
 
@@ -133,11 +128,9 @@ NBC=4 EXTRA_BC='PointLoad 4 loadTimeFunction 1 ndofs 3 coords 3 .2 .2 0 Componen
 
 # Run an already generated input, including its analytic errorcheck rules.
 expect_existing_run() {
-    if "$OOFEM" -f "$1.in" > "$1.log" 2>&1; then
+    if run_finite_analysis "$OOFEM" "$1"; then
         echo "OK   $1: analytic checks passed"
     else
-        echo "FAIL $1: analytic checks failed"
-        cat "$1.log"
         failures=$((failures + 1))
     fi
 }

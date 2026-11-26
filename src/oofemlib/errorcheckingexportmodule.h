@@ -67,14 +67,21 @@ protected:
     int number = 0;
     double tolerance = 0.;
     double value = 0.;
+    bool matchStepVersion;
+    bool evaluated = false;
 
 public:
-    ErrorCheckingRule(double tol) : tolerance(tol) { }
+    ErrorCheckingRule(double tol, bool matchVersion = true) : tolerance(tol), matchStepVersion(matchVersion) { }
     virtual ~ErrorCheckingRule() = default;
 
     /// Checks if the rule is correct.
     virtual bool check(Domain *domain, TimeStep *tStep) = 0;
 
+    /// Runs a rule only on its designated step and records that the step was reached.
+    bool checkAtStep(Domain *domain, TimeStep *tStep);
+    bool wasEvaluated() const { return evaluated; }
+    int giveStepNumber() const { return tstep; }
+    int giveStepVersion() const { return tsubstep; }
     bool checkValue(double computedValue);
     virtual const char *giveClassName() const = 0;
 };
@@ -171,6 +178,7 @@ protected:
     std :: vector< std :: unique_ptr< ErrorCheckingRule > > errorCheckingRules;
     bool allPassed = true;
     bool writeChecks = false;
+    bool wroteChecks = false;
     IntArray writeIST;
 
     bool scanToErrorChecks(std :: ifstream &stream, double &errorTolerance);
@@ -185,6 +193,7 @@ public:
 
     void initializeFrom(InputRecord &ir) override;
     void doOutput(TimeStep *tStep, bool forcedOutput = false) override;
+    void terminate() override;
 
     const char *giveClassName() const override { return "ErrorCheckingExportModule"; }
     const char *giveInputRecordName() const { return _IFT_ErrorCheckingExportModule_Name; }

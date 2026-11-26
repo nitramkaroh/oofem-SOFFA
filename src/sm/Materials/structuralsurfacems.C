@@ -42,6 +42,12 @@
 #include "tensor/tensor2.h"
 
 namespace oofem {
+namespace {
+// Negative, so it cannot be confused with the legacy first array size (grad F: 0 or 27).
+constexpr int surfaceContextMarker = -20261125;
+constexpr int surfaceContextVersion = 1;
+}
+
 StructuralSurfaceMaterialStatus ::StructuralSurfaceMaterialStatus( GaussPoint *g ) :
     StructuralMaterialStatus( g )
 {
@@ -102,7 +108,12 @@ void StructuralSurfaceMaterialStatus ::initTempStatus()
 void StructuralSurfaceMaterialStatus::saveContext( DataStream &stream, ContextMode mode )
 {
     StructuralMaterialStatus::saveContext( stream, mode );
-    for ( const FloatArray *value : { &GVector, &KVector, &dIVector } ) {
+    // The base status stores strain/stress only. Surface tangents also need the committed F,
+    // and P/C are needed for reactions/output before another constitutive evaluation.
+    if ( !stream.write( surfaceContextMarker ) || !stream.write( surfaceContextVersion ) ) {
+        THROW_CIOERR( CIO_IOERR );
+    }
+    for ( const FloatArray *value : { &FVector, &PVector, &CVector, &GVector, &KVector, &dIVector } ) {
         contextIOResultType result = value->storeYourself( stream );
         if ( result != CIO_OK ) {
             THROW_CIOERR( result );
@@ -114,15 +125,44 @@ void StructuralSurfaceMaterialStatus::saveContext( DataStream &stream, ContextMo
 void StructuralSurfaceMaterialStatus::restoreContext( DataStream &stream, ContextMode mode )
 {
     StructuralMaterialStatus::restoreContext( stream, mode );
-    for ( FloatArray *value : { &GVector, &KVector, &dIVector } ) {
-        contextIOResultType result = value->restoreYourself( stream );
-        if ( result != CIO_OK ) {
-            THROW_CIOERR( result );
+    int marker;
+    if ( !stream.read( marker ) ) {
+        THROW_CIOERR( CIO_IOERR );
+    }
+    if ( marker == surfaceContextMarker ) {
+        int version;
+        if ( !stream.read( version ) ) {
+            THROW_CIOERR( CIO_IOERR );
+        }
+        if ( version != surfaceContextVersion ) {
+            THROW_CIOERR( CIO_BADVERSION );
+        }
+        for ( FloatArray *value : { &FVector, &PVector, &CVector, &GVector, &KVector, &dIVector } ) {
+            contextIOResultType result = value->restoreYourself( stream );
+            if ( result != CIO_OK ) {
+                THROW_CIOERR( result );
+            }
+        }
+    } else {
+        // Legacy contexts contained grad F, K and grad I only. The first array size was
+        // already read as marker. Preserve their readability; F/P/C were never stored,
+        // so those contexts still require a constitutive update before a tangent/output.
+        if ( marker != 0 && marker != 27 ) {
+            THROW_CIOERR( CIO_BADVERSION );
+        }
+        GVector.resize( marker );
+        if ( marker && !stream.read( GVector.givePointer(), marker ) ) {
+            THROW_CIOERR( CIO_IOERR );
+        }
+        for ( FloatArray *value : { &KVector, &dIVector } ) {
+            contextIOResultType result = value->restoreYourself( stream );
+            if ( result != CIO_OK ) {
+                THROW_CIOERR( result );
+            }
         }
     }
-    tempGVector = GVector;
-    tempKVector = KVector;
-    tempdIVector = dIVector;
+    // A checkpoint contains the committed state, never an uncommitted iteration.
+    this->initTempStatus();
 }
 
 

@@ -175,8 +175,9 @@ run_failed() {
     cat "$1.log"
 }
 
-# Check the complete topology arrays, including their lengths: empty arrays must not pass vacuously.
-# $1 case, $2 .vtu file, $3 points, $4 cells, $5 VTK type, $6 vertices per cell.
+# Check every cell against its place in the complete n x n x n grid of each knot span. The two face orders
+# allowed here orient the same eight grid vertices; invalid_hexahedra separately checks positive orientation.
+# $1 case, $2 .vtu file, $3 points, $4 cells, $5 VTK type, $6 vertices per cell, $7 points per direction.
 check_topology() {
     grep -q "NumberOfPoints=\"$3\" NumberOfCells=\"$4\"" "$2" || fail "$1: expected $3 points and $4 cells"
     array "$2" 'Name="types"' |
@@ -186,10 +187,26 @@ check_topology() {
         awk -v n="$4" -v k="$6" '$0 !~ /^[0-9]+$/ || $1 != NR * k { bad = 1 } END { exit bad || NR != n }' ||
         fail "$1: invalid cell offsets"
     array "$2" 'Name="connectivity"' |
-        awk -v n="$3" -v c="$4" -v k="$6" '
-            $0 !~ /^[0-9]+$/ || $1 < 0 || $1 >= n { bad = 1 }
-            { cell = int((NR - 1) / k); if ( seen[cell, $1]++ ) bad = 1 }
-            END { exit bad || NR != c * k }' || fail "$1: invalid cell connectivity"
+        awk -v np="$3" -v nc="$4" -v n="$7" '
+            BEGIN {
+                points = n^3; cells = (n - 1)^3
+                if ( n < 2 || np % points || nc != np / points * cells ) bad = 1
+                offset[0] = 0; offset[1] = 1; offset[2] = n + 1; offset[3] = n
+            }
+            $0 !~ /^[0-9]+$/ || $1 < 0 || $1 >= np { bad = 1 }
+            {
+                cell = int((NR - 1) / 8); vertex = (NR - 1) % 8
+                if ( vertex == 0 ) { usual = 1; reversed = 1 }
+                span = int(cell / cells); local = cell % cells
+                i = local % (n - 1); j = int(local / (n - 1)) % (n - 1); w = int(local / (n - 1)^2)
+                p = span * points + w * n * n + j * n + i
+                expected = p + offset[vertex % 4] + (vertex >= 4 ? n * n : 0)
+                flipped = p + offset[vertex % 4] + (vertex < 4 ? n * n : 0)
+                if ( $1 != expected ) usual = 0
+                if ( $1 != flipped ) reversed = 0
+                if ( vertex == 7 && !usual && !reversed ) bad = 1
+            }
+            END { exit bad || NR != nc * 8 }' || fail "$1: connectivity differs from the complete span grids"
 }
 
 # Case $1, sampled with $2 points per knot span and direction, the radius 1 + v ($3 = out) or 2 - v ($3 = in):
@@ -200,7 +217,7 @@ check_solid() {
     vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
     points=$((2 * $2 * $2 * $2))
     cells=$((2 * ($2 - 1) * ($2 - 1) * ($2 - 1)))
-    check_topology "$1" "$vtu" "$points" "$cells" 12 8
+    check_topology "$1" "$vtu" "$points" "$cells" 12 8 "$2"
     point_array "$vtu" > "$1.points"
     array "$vtu" 'Name="connectivity"' > "$1.cells"
 
@@ -239,7 +256,7 @@ check_solid() {
 check_warning() {
     before=$failures
     vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
-    check_topology "$1" "$vtu" 8 1 12 8
+    check_topology "$1" "$vtu" 8 1 12 8 2
     [ "$(grep -c "$WARNING" "$1.log")" -eq 1 ] || { fail "$1: expected exactly one warning about the hexahedra"; cat "$1.log"; }
     [ "$failures" -eq "$before" ] && echo "OK   $1: one warning, the coarse hexahedron does not follow the geometry"
 }
@@ -248,7 +265,7 @@ check_warning() {
 check_valid() {
     before=$failures
     vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
-    check_topology "$1" "$vtu" 27 8 12 8
+    check_topology "$1" "$vtu" 27 8 12 8 3
     point_array "$vtu" > "$1.points"
     array "$vtu" 'Name="connectivity"' > "$1.cells"
     [ "$(invalid_hexahedra "$1.points" "$1.cells")" = 0 ] || fail "$1: a hexahedron is not valid"

@@ -1840,6 +1840,7 @@ void EngngModel :: restoreContext(DataStream &stream, ContextMode mode)
     this->updateDomainLinks();
     this->updateAttributes( this->giveCurrentMetaStep() );
     this->initStepIncrements();
+    this->restoredStepNumber = istep;
 }
 
 
@@ -1966,6 +1967,17 @@ EngngModel :: giveAnalysisTime(int &rhrs, int &rmin, int &rsec, int &uhrs, int &
 }
 
 void
+EngngModel :: terminateExportModules()
+{
+    exportModuleManager.terminate();
+    for ( int i = 1; i <= this->giveNumberOfSlaveProblems(); ++i ) {
+        if ( auto *subproblem = this->giveSlaveProblem(i) ) {
+            subproblem->terminateExportModules();
+        }
+    }
+}
+
+void
 EngngModel :: terminateAnalysis()
 {
     int rsec = 0, rmin = 0, rhrs = 0;
@@ -1984,10 +1996,10 @@ EngngModel :: terminateAnalysis()
         fprintf(out, "User time consumed: %03dh:%02dm:%02ds\n\n\n", uhrs, umin, usec);
     }
 
+    this->terminateExportModules();
     OOFEM_LOG_FORCED("\n\nANALYSIS FINISHED\n\n\n");
     OOFEM_LOG_FORCED("Real time consumed: %03dh:%02dm:%02ds\n", rhrs, rmin, rsec);
     OOFEM_LOG_FORCED("User time consumed: %03dh:%02dm:%02ds\n", uhrs, umin, usec);
-    exportModuleManager.terminate();
 }
 
 int

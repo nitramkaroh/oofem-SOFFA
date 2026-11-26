@@ -73,9 +73,14 @@ public:
     /// Prints all nine components of F and P, in the frame of the material evaluation (see above).
     void printOutputAt( FILE *file, TimeStep *tStep ) const override;
 
-    /// Also stores the committed second gradients and curvature.
+    /// Versioned surface payload: committed F, P, C, second gradients and curvature.
     void saveContext( DataStream &stream, ContextMode mode ) override;
-    /// Also restores the committed second gradients and curvature and their temporary values.
+    /**
+     * Restores the committed surface state and initializes the temporary state from it, so the
+     * first tangent can be evaluated without recomputing stresses. Legacy payloads with only
+     * grad F, K and grad I remain readable, but cannot restore the missing F/P/C; they require
+     * a constitutive update before requesting a tangent, reactions or stress output.
+     */
     void restoreContext( DataStream &stream, ContextMode mode ) override;
 
     const FloatArray &giveKVector() const { return KVector; }

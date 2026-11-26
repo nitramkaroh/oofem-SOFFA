@@ -19,6 +19,7 @@ case "$OOFEM" in
     *) OOFEM="$PWD/$OOFEM" ;;
 esac
 echo "target executable: $OOFEM"
+source "$(dirname -- "$0")/helpers/finite-analysis.sh" || exit 1
 
 WORK=$(mktemp -d) || exit 1
 trap 'cd / && rm -rf "$WORK"' EXIT
@@ -75,28 +76,10 @@ failures=0
 
 # The analysis must finish, write its results, and give no nonfinite numeric tokens.
 expect_existing_run() {
-    if ! "$OOFEM" -f "$1.in" > "$1.log" 2>&1; then
-        echo "FAIL $1: should run"
-        cat "$1.log"
-        failures=$((failures + 1))
-    elif [ ! -s "$1.out" ] || ! grep -q 'ANALYSIS FINISHED' "$1.log"; then
-        echo "FAIL $1: missing results or unfinished analysis"
-        cat "$1.log"
-        failures=$((failures + 1))
-    elif ! awk '
-        function nonfinite(value) {
-            value = tolower(value)
-            if ( value ~ /^[+-]?(nan(\([^)]*\))?|inf(inity)?|1[.]#(inf|ind|qnan|snan))$/ ) return 1
-            sub(/^[([]/, "", value)
-            sub(/[),;]$/, "", value)
-            return value ~ /^[+-]?(nan(\([^)]*\))?|inf(inity)?|1[.]#(inf|ind|qnan|snan))$/
-        }
-        { for ( i = 1; i <= NF; i++ ) if ( nonfinite($i) ) exit 1 }
-        ' "$1.out"; then
-        echo "FAIL $1: runs, but gives a nonfinite result"
-        failures=$((failures + 1))
-    else
+    if run_finite_analysis "$OOFEM" "$1"; then
         echo "OK   $1: runs"
+    else
+        failures=$((failures + 1))
     fi
 }
 

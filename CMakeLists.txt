@@ -886,6 +886,10 @@ set (oofem_cmd  $<TARGET_FILE:oofem>)
 file(TO_CMAKE_PATH "${oofem_TEST_DIR}/valgrind.supp" MEMORYCHECK_SUPPRESSIONS_FILE)
 include (CTest)
 
+if (BUILD_TESTING AND USE_SM)
+    add_subdirectory (tests/unit)
+endif ()
+
 #set (CTEST_MEMORYCHECK_SUPPRESSIONS_FILE ${oofem_TEST_DIR}/tests/valgrind.supp)
 
 if (USE_PARALLEL)
@@ -1020,6 +1024,10 @@ else ()
     add_custom_target (tests      COMMAND ${CMAKE_CTEST_COMMAND} "-j${N}" "-R" "^test")
     add_custom_target (partests   COMMAND ${CMAKE_CTEST_COMMAND} "-R" "^partest")
     add_custom_target (benchmarks COMMAND ${CMAKE_CTEST_COMMAND} "-j${N}" "-R" "^benchmark")
+endif ()
+
+if (BUILD_TESTING AND USE_SM)
+    add_dependencies (tests oofem test_iga_nurbs3d_gradient test_surface_mechanics)
 endif ()
 
 ######################## Tests of Python bindings ########################################

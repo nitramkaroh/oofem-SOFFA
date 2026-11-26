@@ -12,8 +12,8 @@
 #   reactions agree to 3e-11 (relative to the largest one);
 # - only the ratios of the weights matter: all weights times 1e307 or 1e-300 give the same reactions (the weights
 #   are divided by the largest one; without that the weighted second derivatives overflow at 1e307);
-# - the VTK export points of a NURBS cylinder of radius 1 (one knot span, weights 1, 1/sqrt(2), 1) lie on the
-#   circle, which a B-spline with the same control points does not;
+# - all VTK export points of a NURBS cylinder (one knot span, weights 1, 1/sqrt(2), 1) equal the rational
+#   quarter circle at their parameter, with the correct height, point order, displacement and complete quad grid;
 # - the weights must be given, one for every control point, finite and positive, and the ratio of the smallest to
 #   the largest one must be in the normal range of double.
 # The inputs are generated into a temporary directory, so nothing is written to tests/sm.
@@ -178,8 +178,13 @@ for factor in 1e307 1e-300; do
     fi
 done
 
+# Values of a named VTK data array, one per line (vtkxml writes each array on one line).
+vtk_array() {
+    awk -v key="$2" 'index($0, key) { sub(/^[^>]*>/, ""); sub(/<.*$/, ""); n = split($0, v, " "); for ( i = 1; i <= n; i++ ) print v[i] }' "$1"
+}
+
 # NURBS cylinder of radius 1 about y, one knot span of the quarter circle, membrane only, rigid translation
-# (0.1, -0.2, 0.3); numexp 4 gives 4 x 4 VTK points, which must lie on x^2 + z^2 = 1 before the translation.
+# (0.1, -0.2, 0.3). numexp 4 gives 4 x 4 VTK points: u is height (fastest), v the rational arc parameter.
 CYLINDER='nurbs3dsurfaceelement 1 nodes 6 1 2 3 4 5 6 crosssect 1 knotvectoru 2 0.0 1.0 knotvectorv 2 0.0 1.0 degree 2 1 2 nip 9 nlgeo 1 numexp 4 weights 6 1.0 1.0 0.7071067811865476 0.7071067811865476 1.0 1.0'
 # $1 case name, $2 element record, $3 vtkxml record or empty
 write_cylinder() {
@@ -212,6 +217,8 @@ EOF
 
 write_cylinder cylinder "$CYLINDER" 'vtkxml tstep_all domain_all primvars 1 1 stype 1'
 if run_ok cylinder && vtu=$(ls cylinder.out.m*.1.vtu 2> /dev/null | head -1) && [ -n "$vtu" ]; then
+    before=$failures
+    grep -q 'NumberOfPoints="16" NumberOfCells="9"' "$vtu" || fail "cylinder: expected 16 points and 9 cells"
     awk -v num='^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$' '
         /<Points>/ { points = 1; next }
         /<\/Points>/ { points = 0 }
@@ -223,11 +230,35 @@ if run_ok cylinder && vtu=$(ls cylinder.out.m*.1.vtu 2> /dev/null | head -1) && 
         END {
             if ( bad || m != 48 ) exit 1
             for ( p = 0; p < 16; p++ ) {
-                x = c[3 * p + 1]; z = c[3 * p + 3]
-                d = x * x + z * z - 1; if ( d < 0 ) d = -d
-                if ( d > 1e-6 ) exit 1  # vtkxml writes 7 significant digits
+                u = (p % 4) / 3; angle = int(p / 4) / 3
+                b0 = (1 - angle)^2; b1 = 2 * angle * (1 - angle) / sqrt(2); b2 = angle^2; W = b0 + b1 + b2
+                e[1] = (b0 + b1) / W; e[2] = u; e[3] = (b1 + b2) / W
+                for ( i = 1; i <= 3; i++ )
+                    if ( (c[3 * p + i] - e[i])^2 > 1e-12 * (1 + e[i]^2) ) exit 1  # 7 significant digits
             }
-        }' "$vtu" && echo "OK   cylinder: 16 VTK points on the circle" || fail "cylinder: VTK points not on the circle"
+        }' "$vtu" || fail "cylinder: point coordinates or order differ from the rational quarter cylinder"
+    vtk_array "$vtu" 'Name="DisplacementVector"' |
+        awk -v num='^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$' '
+            $0 !~ num { bad = 1 }
+            { e = NR % 3 == 1 ? 0.1 : NR % 3 == 2 ? -0.2 : 0.3; if ( ($1 - e)^2 > 1e-24 ) bad = 1 }
+            END { exit bad || NR != 48 }' || fail "cylinder: displacement differs from (0.1, -0.2, 0.3)"
+    vtk_array "$vtu" 'Name="types"' |
+        awk '$0 !~ /^[0-9]+$/ || $1 != 9 { bad = 1 } END { exit bad || NR != 9 }' ||
+        fail "cylinder: expected nine VTK_QUAD cells"
+    vtk_array "$vtu" 'Name="offsets"' |
+        awk '$0 !~ /^[0-9]+$/ || $1 != 4 * NR { bad = 1 } END { exit bad || NR != 9 }' ||
+        fail "cylinder: invalid cell offsets"
+    vtk_array "$vtu" 'Name="connectivity"' |
+        awk '
+            $0 !~ /^[0-9]+$/ { bad = 1 }
+            {
+                cell = int((NR - 1) / 4); vertex = (NR - 1) % 4
+                p = int(cell / 3) * 4 + cell % 3
+                expected = p + (vertex == 1 ? 1 : vertex == 2 ? 5 : vertex == 3 ? 4 : 0)
+                if ( $1 != expected ) bad = 1
+            }
+            END { exit bad || NR != 36 }' || fail "cylinder: connectivity differs from the complete 4 x 4 grid"
+    [ "$failures" -eq "$before" ] && echo "OK   cylinder: all coordinates, displacements and nine grid cells"
 else
     fail "cylinder: should run and write a .vtu file"
     cat cylinder.log

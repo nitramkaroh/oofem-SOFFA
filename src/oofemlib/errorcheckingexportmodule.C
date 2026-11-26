@@ -55,6 +55,15 @@
 namespace oofem {
 REGISTER_ExportModule(ErrorCheckingExportModule)
 
+bool
+ErrorCheckingRule :: checkAtStep(Domain *domain, TimeStep *tStep)
+{
+    if ( tStep->giveNumber() != tstep || ( matchStepVersion && tStep->giveVersion() != tsubstep ) ) {
+        return true;
+    }
+    evaluated = true;
+    return check(domain, tStep);
+}
 
 bool
 ErrorCheckingRule :: checkValue(double computedValue)
@@ -108,11 +117,6 @@ NodeErrorCheckingRule :: NodeErrorCheckingRule(const std :: string &line, double
 bool
 NodeErrorCheckingRule :: check(Domain *domain, TimeStep *tStep)
 {
-    // Rule doesn't apply yet.
-    if ( tStep->giveNumber() != tstep || tStep->giveVersion() != tsubstep )  {
-        return true;
-    }
-
     DofManager *dman = domain->giveGlobalDofManager(number);
     if ( !dman ) {
         if ( domain->giveEngngModel()->isParallel() ) {
@@ -167,11 +171,6 @@ ElementErrorCheckingRule :: ElementErrorCheckingRule(const std :: string &line, 
 bool
 ElementErrorCheckingRule :: check(Domain *domain, TimeStep *tStep)
 {
-    // Rule doesn't apply yet.
-     if ( tStep->giveNumber() != tstep || tStep->giveVersion() != tsubstep )  {
-        return true;
-    }
-
     FloatArray ipval;
     Element *element = domain->giveGlobalElement(number);
     if ( !element ) {
@@ -228,11 +227,6 @@ BeamElementErrorCheckingRule :: BeamElementErrorCheckingRule(const std :: string
 bool
 BeamElementErrorCheckingRule :: check(Domain *domain, TimeStep *tStep)
 {
-    // Rule doesn't apply yet.
-    if ( tStep->giveNumber() != tstep || tStep->giveVersion() != tsubstep )  {
-        return true;
-    }
-
     FloatArray val;
     Element *element = domain->giveGlobalElement(number);
     if ( !element ) {
@@ -301,11 +295,6 @@ ReactionErrorCheckingRule :: ReactionErrorCheckingRule(const std :: string &line
 bool
 ReactionErrorCheckingRule :: check(Domain *domain, TimeStep *tStep)
 {
-    // Rule doesn't apply yet.
-    if ( tStep->giveNumber() != tstep || tStep->giveVersion() != tsubstep )  {
-        return true;
-    }
-
 #ifdef __SM_MODULE
     //EngngModel *emodel = domain->giveEngngModel();
     StructuralEngngModel *emodel = static_cast< StructuralEngngModel* >( domain->giveEngngModel() );
@@ -352,7 +341,7 @@ ReactionErrorCheckingRule :: check(Domain *domain, TimeStep *tStep)
 
 
 LoadLevelErrorCheckingRule :: LoadLevelErrorCheckingRule(const std :: string &line, double tol) :
-    ErrorCheckingRule(tol)
+    ErrorCheckingRule(tol, false)
 {
     int ret = std :: sscanf(line.c_str(), "#LOADLEVEL tStep %d value %le tolerance %le", 
                   &tstep, & value, & tolerance);
@@ -365,11 +354,6 @@ LoadLevelErrorCheckingRule :: LoadLevelErrorCheckingRule(const std :: string &li
 bool
 LoadLevelErrorCheckingRule :: check(Domain *domain, TimeStep *tStep)
 {
-    // Rule doesn't apply yet.
-    if ( tStep->giveNumber() != tstep ) {
-        return true;
-    }
-
     double loadLevel = domain->giveEngngModel()->giveLoadLevel();
     bool check = checkValue(loadLevel);
     if ( !check ) {
@@ -383,7 +367,7 @@ LoadLevelErrorCheckingRule :: check(Domain *domain, TimeStep *tStep)
 
 
 EigenValueErrorCheckingRule :: EigenValueErrorCheckingRule(const std :: string &line, double tol) :
-    ErrorCheckingRule(tol)
+    ErrorCheckingRule(tol, false)
 {
     int ret = std :: sscanf(line.c_str(), "#EIGVAL tStep %d EigNum %d value %le tolerance %le", 
                   &tstep, & number, & value, & tolerance);
@@ -395,11 +379,6 @@ EigenValueErrorCheckingRule :: EigenValueErrorCheckingRule(const std :: string &
 bool
 EigenValueErrorCheckingRule :: check(Domain *domain, TimeStep *tStep)
 {
-    // Rule doesn't apply yet.
-    if ( tStep->giveNumber() != tstep ) {
-        return true;
-    }
-
     double eig = domain->giveEngngModel()->giveEigenValue(number);
     bool check = checkValue(eig);
     if ( !check ) {
@@ -425,6 +404,7 @@ ErrorCheckingExportModule :: initializeFrom(InputRecord &ir)
     ExportModule :: initializeFrom(ir);
 
     allPassed = true;
+    wroteChecks = false;
     this->errorCheckingRules.clear();
 
     filename = std::string("");
@@ -466,24 +446,12 @@ ErrorCheckingExportModule :: initializeFrom(InputRecord &ir)
 void
 ErrorCheckingExportModule :: doOutput(TimeStep *tStep, bool forcedOutput)
 {
-#if 0
-    if ( !( testTimeStepOutput(tStep) || forcedOutput ) ) {
-        return;
-    }
-#endif
-
     // Error checking rules are hardcoded to domain 1 always.
     Domain *domain = emodel->giveDomain(1);
 
     OOFEM_LOG_INFO("Checking rules...\n");
     for ( auto &rule: this->errorCheckingRules ) {
-        this->allPassed &= rule->check(domain, tStep);
-    }
-
-    if ( !tStep->isNotTheLastStep() ) {
-        if ( !this->allPassed ) {
-            OOFEM_ERROR("Rule not passed, exiting with error");
-        }
+        this->allPassed &= rule->checkAtStep(domain, tStep);
     }
 
     if ( this->writeChecks ) {
@@ -491,12 +459,34 @@ ErrorCheckingExportModule :: doOutput(TimeStep *tStep, bool forcedOutput)
     }
 }
 
+void
+ErrorCheckingExportModule :: terminate()
+{
+    if ( !this->allPassed ) {
+        OOFEM_ERROR("Rule not passed, exiting with error");
+    }
+
+    // A continuation starts after the last completed step in the saved context.
+    const int restoredStep = emodel->giveRestoredStepNumber();
+    for ( const auto &rule : this->errorCheckingRules ) {
+        if ( !rule->wasEvaluated() && rule->giveStepNumber() > restoredStep ) {
+            OOFEM_ERROR("Error check rule was not evaluated in %s: %s at step %d, version %d",
+                        this->filename.c_str(), rule->giveClassName(), rule->giveStepNumber(), rule->giveStepVersion());
+        }
+    }
+    if ( this->wroteChecks ) {
+        std :: cout << "#%END_CHECK%" << std :: endl;
+        this->wroteChecks = false;
+    }
+}
+
 
 void
 ErrorCheckingExportModule :: writeCheck(Domain *domain, TimeStep *tStep)
 {
-    if ( tStep->isTheFirstStep() ) {
+    if ( !this->wroteChecks ) {
         std :: cout << "#%BEGIN_CHECK% tolerance 1.e-3\n";
+        this->wroteChecks = true;
     }
 
     for ( auto &dman : domain->giveDofManagers() ) {
@@ -533,9 +523,6 @@ ErrorCheckingExportModule :: writeCheck(Domain *domain, TimeStep *tStep)
         }
     }
 
-    if ( !tStep->isNotTheLastStep() ) {
-        std :: cout << "#%END_CHECK%" << std :: endl;
-    }
 }
 
 

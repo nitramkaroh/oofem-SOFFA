@@ -147,8 +147,9 @@ run_failed() {
     cat "$1.log"
 }
 
-# Check the complete topology arrays, including their lengths: empty arrays must not pass vacuously.
-# $1 case, $2 .vtu file, $3 points, $4 cells, $5 VTK type, $6 vertices per cell.
+# Check the complete topology arrays and the exact grid of every knot span. Spans have separate points,
+# including both copies of their shared boundary; every expected cell must occur once in parameter order.
+# $1 case, $2 .vtu file, $3 points, $4 cells, $5 VTK type, $6 vertices per cell, $7 points per direction.
 check_topology() {
     grep -q "NumberOfPoints=\"$3\" NumberOfCells=\"$4\"" "$2" || fail "$1: expected $3 points and $4 cells"
     array "$2" 'Name="types"' |
@@ -158,10 +159,22 @@ check_topology() {
         awk -v n="$4" -v k="$6" '$0 !~ /^[0-9]+$/ || $1 != NR * k { bad = 1 } END { exit bad || NR != n }' ||
         fail "$1: invalid cell offsets"
     array "$2" 'Name="connectivity"' |
-        awk -v n="$3" -v c="$4" -v k="$6" '
-            $0 !~ /^[0-9]+$/ || $1 < 0 || $1 >= n { bad = 1 }
-            { cell = int((NR - 1) / k); if ( seen[cell, $1]++ ) bad = 1 }
-            END { exit bad || NR != c * k }' || fail "$1: invalid cell connectivity"
+        awk -v np="$3" -v nc="$4" -v k="$6" -v n="$7" '
+            BEGIN {
+                dim = k == 2 ? 1 : 2
+                points = n^dim; cells = (n - 1)^dim
+                if ( n < 2 || np % points || nc != np / points * cells ) bad = 1
+            }
+            $0 !~ /^[0-9]+$/ || $1 < 0 || $1 >= np { bad = 1 }
+            {
+                cell = int((NR - 1) / k); vertex = (NR - 1) % k
+                span = int(cell / cells); local = cell % cells
+                i = local % (n - 1); j = dim == 2 ? int(local / (n - 1)) : 0
+                p = span * points + j * n + i
+                expected = p + (vertex == 1 ? 1 : vertex == 2 ? n + 1 : vertex == 3 ? n : 0)
+                if ( $1 != expected ) bad = 1
+            }
+            END { exit bad || NR != nc * k }' || fail "$1: connectivity differs from the complete span grids"
 }
 
 # Case $1 must write a piece with $2 points and $3 cells of the VTK type $4, the first point at ($5, $6), the
@@ -170,7 +183,7 @@ check_geometry() {
     vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
     vertices=4
     [ "$4" -eq 3 ] && vertices=2
-    check_topology "$1" "$vtu" "$2" "$3" "$4" "$vertices"
+    check_topology "$1" "$vtu" "$2" "$3" "$4" "$vertices" 3
     point_array "$vtu" |
         awk -v n="$2" -v x1="$5" -v y1="$6" -v xn="$7" -v yn="$8" -v num="$NUMBER" '
             $0 !~ num { bad = 1 }
@@ -192,7 +205,7 @@ check_geometry() {
 # (0.1, -0.2, 0.3) at every point.
 check_geometry_3d() {
     vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
-    check_topology "$1" "$vtu" 9 4 9 4
+    check_topology "$1" "$vtu" 9 4 9 4 3
     point_array "$vtu" |
         awk -v x1="$2" -v y1="$3" -v z1="$4" -v xm="$5" -v ym="$6" -v zm="$7" -v xn="$8" -v yn="$9" -v zn="${10}" -v num="$NUMBER" '
             $0 !~ num { bad = 1 }
@@ -213,7 +226,7 @@ check_geometry_3d() {
 # The curvature of case $1 must have 9 components per point, row by row, symmetric in the plane of the curve.
 check_curvature() {
     vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
-    check_topology "$1" "$vtu" "$2" 4 3 2
+    check_topology "$1" "$vtu" "$2" 4 3 2 3
     array "$vtu" 'Name="IST_CurvatureTensor"' |
         awk -v n="$2" '
             { k[(NR - 1) % 9 + 1] = $1 }
@@ -230,7 +243,7 @@ check_curvature() {
 # analytic one at the reference x of every point, row by row.
 check_curvature_3d() {
     vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
-    check_topology "$1" "$vtu" 9 4 9 4
+    check_topology "$1" "$vtu" 9 4 9 4 3
     point_array "$vtu" > points.txt
     array "$vtu" 'Name="IST_CurvatureTensor"' > curvature.txt
     awk -v c=0.8 '
@@ -261,7 +274,7 @@ check_curvature_3d() {
 # positions of the Gauss points (a linear interpolation between them gives K11 < 0 at u = 1).
 check_curvature_parabola() {
     vtu=$(run_vtu "$1") || { run_failed "$1"; return; }
-    check_topology "$1" "$vtu" 5 4 3 2
+    check_topology "$1" "$vtu" 5 4 3 2 5
     array "$vtu" 'Name="IST_CurvatureTensor"' |
         awk -v c=0.8 -v num="$NUMBER" '
             $0 !~ num { bad = 1 }
