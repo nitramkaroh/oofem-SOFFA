@@ -541,9 +541,13 @@ NonLinearStatic :: proceedStep(int di, TimeStep *tStep)
         this->updateMatrix( * stiffnessMatrix, tStep, this->giveDomain(di) );
         SparseLinearSystemNM *linSolver = nMethod->giveLinearSolver();
         OOFEM_LOG_RELEVANT("solving for increment\n");
-        linSolver->solve(* stiffnessMatrix, extrapolatedForces, incrementOfDisplacement);
-        OOFEM_LOG_RELEVANT("initial guess found\n");
-        totalDisplacement.add(incrementOfDisplacement);
+        if ( linSolver->solve(*stiffnessMatrix, extrapolatedForces, incrementOfDisplacement) == CR_CONVERGED ) {
+            OOFEM_LOG_RELEVANT("initial guess found\n");
+            totalDisplacement.add(incrementOfDisplacement);
+        } else {
+            incrementOfDisplacement.zero();
+            OOFEM_LOG_INFO("Tangent extrapolation failed, using the previous solution as the initial guess\n");
+        }
     } else if ( this->initialGuessType != IG_None ) {
         OOFEM_ERROR("Initial guess type: %d not supported", initialGuessType);
     } else {

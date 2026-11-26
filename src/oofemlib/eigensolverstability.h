@@ -36,27 +36,16 @@
 #define eigensolverstability_h
 
 #include "eigensolver.h"
-#include "eigenmtrx.h"
 #include "bifurcationinterface.h"
-
-#include <Eigen/Dense>
-#include <Eigen/Sparse>
-#include <Eigen/SparseQR>
-#include "Eigen/src/Core/util/Constants.h"
-#include "Eigen/src/OrderingMethods/Ordering.h"
-
 
 #define _IFT_EigenSolverStability_Name "eigenstability"
 
 namespace oofem {
 /**
- * Implements the solution of linear system of equation in the form @f$ A\cdot x=b @f$ using solvers
- * from eigen.tuxfamily.org.
+ * Solves with sparse LU and supports stability checks of symmetric tangents.
  */
 class OOFEM_EXPORT EigenSolverStability : public EigenSolver, public BifurcationInterface
 {
-protected:
-    int ncv0 = 5; // multiplier for eigenvector analysis
 public:
     /**
      * Constructor.
@@ -65,27 +54,19 @@ public:
      */
     EigenSolverStability( Domain *d, EngngModel *m );
 
-    virtual ~EigenSolverStability();
-
-    /// Initializes receiver from given record.
-    void initializeFrom( InputRecord &ir ) override;
     ConvergedReason solve( SparseMtrx &A, FloatArray &b, FloatArray &x ) override;
 
-    //void solveLDLT( EigenMtrx &A, const Eigen::VectorXd &b, Eigen::VectorXd &x);
     bool checkPD( SparseMtrx &A ) override;
-    void CholeskyUpdate( SparseMtrx &Ae, FloatArray &b, FloatArray &x ) override;
-    void setNcv0( double ncv0new ) { this->ncv0 = ncv0new; }
+    bool CholeskyUpdate( SparseMtrx &A, FloatArray &b, FloatArray &x ) override;
     const char *giveClassName() const override { return "EigenSolverStability"; }
     LinSystSolverType giveLinSystSolverType() const override { return ST_EigenStability; }
-    SparseMtrxType giveRecommendedMatrix( bool symmetric ) const override { return SMT_EigenMtrx; }
 
-    //int computeEigenValuesVectors( Eigen::SparseMatrix<double> &A, FloatArray &evaluesFA, FloatMatrix &evectorsFM );
+    /// Eigenpair of the eigenvalue closest to zero, for continuation near a critical point.
     int computeEigenValuesVectors( SparseMtrx &Ag, FloatArray &evaluesFA, FloatMatrix &evectorsFM ) override;
+    /// Smallest algebraic eigenvalue, for detecting negative directions.
     int computeEigenValues( SparseMtrx &Ag, FloatArray &evaluesFA ) override;
-    // ConvergedReason solveBifurcation( SparseMtrx &A, FloatArray &b, FloatArray &x );
-    //void setEigenValuesVectors( Eigen::SparseMatrix<double> &A, FloatArray &Xeigs );
-    bool canCholeskyBifurcation() override { return true; };
-    bool canComputeEigenVectors() override { return true; };
+    bool canCholeskyBifurcation() override { return true; }
+    bool canComputeEigenVectors() override { return true; }
 };
 } // end namespace oofem
-#endif // eigensolver_hj
+#endif // eigensolverstability_h

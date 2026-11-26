@@ -24,3 +24,7 @@ add_oofem_sm_test (test_surface_mechanics surface_mechanics.cpp
     "${CMAKE_CURRENT_SOURCE_DIR}/../sm/iga-nurbs-surface3d-general.in"
     "${CMAKE_CURRENT_BINARY_DIR}/test_surface_mechanics-run")
 
+if (USE_EIGEN AND USE_SPECTRA)
+    add_oofem_sm_test (test_eigen_stability eigen-stability.cpp "")
+endif ()
+

@@ -34,102 +34,128 @@
 
 #include "eigensolver.h"
 #include "eigenmtrx.h"
-//#include <iostream>
 
-#include "compcol.h"
-#include "symcompcol.h"
-#include "engngm.h"
-#include "floatarray.h"
-#include "verbose.h"
-#include "timer.h"
-#include "error.h"
 #include "classfactory.h"
+#include "error.h"
+#include "floatarray.h"
+#include "inputrecord.h"
 
-//
-#include <Eigen/Dense>
-#include <Eigen/Sparse>
+#include <Eigen/SparseCholesky>
+#include <Eigen/SparseLU>
 #include <Eigen/SparseQR>
+
+#include <cmath>
+#include <type_traits>
 
 namespace oofem {
 REGISTER_SparseLinSolver( EigenSolver, ST_Eigen );
 
-EigenSolver ::EigenSolver( Domain *d, EngngModel *m ) :
-    SparseLinearSystemNM( d, m ) 
+namespace {
+using SparseMatrix = Eigen::SparseMatrix<double>;
+using SparseQR = Eigen::SparseQR<SparseMatrix, Eigen::COLAMDOrdering<int>>;
+
+template <typename Factorization>
+const char *solveWithFactorization( const SparseMatrix &matrix, const Eigen::Map<const Eigen::VectorXd> &rhs,
+                                    Eigen::VectorXd &solution )
 {
-    method = "llt"; // Default method
+    Factorization factorization( matrix );
+    if ( factorization.info() != Eigen::Success ) {
+        return "factorization failed";
+    }
+    if constexpr ( std::is_same_v<Factorization, SparseQR> ) {
+        if ( factorization.rank() != matrix.cols() ) {
+            return "rank-deficient matrix";
+        }
+    }
+
+    solution = factorization.solve( rhs );
+    if ( factorization.info() != Eigen::Success || !solution.allFinite() ) {
+        return "solve failed or returned non-finite values";
+    }
+    return nullptr;
 }
 
-EigenSolver ::~EigenSolver() {}
+bool hasSmallResidual( const SparseMatrix &matrix, const Eigen::Map<const Eigen::VectorXd> &rhs,
+                       const Eigen::VectorXd &solution )
+{
+    // Use the full assembled operator, including the triangle ignored by LLT and LDLT.
+    // Scale each row separately so a large equation cannot hide an error in a smaller one.
+    const Eigen::VectorXd residual = matrix * solution - rhs;
+    const Eigen::VectorXd actionScale = matrix.cwiseAbs() * solution.cwiseAbs();
+    if ( !residual.allFinite() || !actionScale.allFinite() ) {
+        return false;
+    }
+    constexpr double tolerance = 1.e-10;
+    for ( Eigen::Index i = 0; i < residual.size(); ++i ) {
+        const double allowedResidual = tolerance * actionScale[i] + tolerance * std::abs( rhs[i] );
+        if ( std::abs( residual[i] ) > allowedResidual ) {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
+EigenSolver ::EigenSolver( Domain *d, EngngModel *m ) :
+    SparseLinearSystemNM( d, m )
+{}
+
+EigenSolver ::~EigenSolver() = default;
 
 void EigenSolver ::initializeFrom( InputRecord &ir )
 {
-    IR_GIVE_OPTIONAL_FIELD( ir, method, "eigenmethod" );
+    IR_GIVE_OPTIONAL_FIELD( ir, method, _IFT_EigenSolver_eigenmethod );
 }
-
 
 ConvergedReason EigenSolver ::solve( SparseMtrx &A, FloatArray &b, FloatArray &x )
 {
-    int neqs = b.giveSize(); // Number of equations
-
-    EigenMtrx *Ae = dynamic_cast<EigenMtrx *>( &A );
-    if ( !Ae ) {
+    const auto *eigenMatrix = dynamic_cast<const EigenMtrx *>( &A );
+    if ( !eigenMatrix ) {
         OOFEM_ERROR( "EigenSolver requires an EigenMtrx, got %s", A.giveClassName() );
     }
 
-    Eigen::SparseMatrix<double> A_eig = Ae->giveMatrix();
+    const SparseMatrix &matrix = eigenMatrix->giveMatrix();
+    const int neqs = b.giveSize();
+    if ( matrix.rows() != neqs || matrix.cols() != neqs ) {
+        OOFEM_ERROR( "EigenSolver requires a square matrix matching the right-hand side size (%d)", neqs );
+    }
+    if ( neqs == 0 ) {
+        x.clear();
+        return CR_CONVERGED;
+    }
 
-    // Construct right hand side vetor
-    Eigen::VectorXd b_eig = Eigen::Map<Eigen::VectorXd, Eigen::Unaligned>( b.givePointer(), neqs );
+    const Eigen::Map<const Eigen::VectorXd> rhs( b.givePointer(), neqs );
+    const Eigen::Map<const Eigen::VectorXd> entries( matrix.valuePtr(), matrix.nonZeros() );
+    if ( !rhs.allFinite() || !entries.allFinite() ) {
+        OOFEM_WARNING( "EigenSolver (%s): non-finite matrix or right-hand side", method.c_str() );
+        return CR_FAILED;
+    }
 
-    Timer timer;
-    timer.startTimer();
-
-
-    Eigen::VectorXd x_eig; // Allocate vector of RHS
-
-    // Create factorization
-    if ( method.compare( "llt" ) == 0 ) {
-
-        Eigen::SimplicialLLT<Eigen::SparseMatrix<double> > A_factorization( A_eig );       
-        x_eig = A_factorization.solve( b_eig ); // Solve the system
-
-    } else if ( method.compare( "ldlt" ) == 0 ) {
-
-        Eigen::SimplicialLDLT<Eigen::SparseMatrix<double> > A_factorization( A_eig );
-        x_eig = A_factorization.solve( b_eig ); // Solve the system
-
-    } else if ( method.compare( "lu" ) == 0 ) {
-
-        Eigen::SparseLU<Eigen::SparseMatrix<double> > A_factorization( A_eig );      
-        x_eig = A_factorization.solve( b_eig ); // Solve the system
-
-    } else if ( method.compare( "qr" ) == 0 ) {
-
-        Eigen::SparseQR<Eigen::SparseMatrix<double>, Eigen::COLAMDOrdering<int> > A_factorization( A_eig );
-        x_eig = A_factorization.solve( b_eig ); // Solve the system
-
+    Eigen::VectorXd solution;
+    const char *failure = nullptr;
+    if ( method == "llt" ) {
+        failure = solveWithFactorization<Eigen::SimplicialLLT<SparseMatrix>>( matrix, rhs, solution );
+    } else if ( method == "ldlt" ) {
+        failure = solveWithFactorization<Eigen::SimplicialLDLT<SparseMatrix>>( matrix, rhs, solution );
+    } else if ( method == "lu" ) {
+        failure = solveWithFactorization<Eigen::SparseLU<SparseMatrix>>( matrix, rhs, solution );
+    } else if ( method == "qr" ) {
+        failure = solveWithFactorization<SparseQR>( matrix, rhs, solution );
     } else {
-        // Without this the system would be left unsolved and an empty x reported as converged
         OOFEM_ERROR( "unknown eigenmethod '%s', use one of: llt, ldlt, lu, qr", method.c_str() );
     }
 
-    // Copy/move values to FloatArray x
-    x = FloatArray( x_eig.begin(), x_eig.end() );
+    if ( failure ) {
+        OOFEM_WARNING( "EigenSolver (%s): %s", method.c_str(), failure );
+        return CR_FAILED;
+    }
+    if ( !hasSmallResidual( matrix, rhs, solution ) ) {
+        OOFEM_WARNING( "EigenSolver (%s): the solution does not satisfy the assembled system", method.c_str() );
+        return CR_FAILED;
+    }
 
-    timer.stopTimer();
-    //OOFEM_LOG_INFO( "EigenSolver:  User time consumed by solution: %.2fs\n", timer.getUtime() );
-
+    x = FloatArray( solution.begin(), solution.end() );
     return CR_CONVERGED;
-
 }
-
-
-//
-//void EigenSolver::solveLDLT( Eigen::SparseMatrix<double> &A, const Eigen::VectorXd &b, Eigen::VectorXd &x )
-//{
-//    Eigen::SimplicialLDLT<Eigen::SparseMatrix<double> > A_factorization( A );
-//
-//    x = A_factorization.solve( b ); // Solve the system
-//}
 
 } // end namespace oofem

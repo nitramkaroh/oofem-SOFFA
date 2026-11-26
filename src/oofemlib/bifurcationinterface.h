@@ -35,23 +35,13 @@
 #ifndef bifurcationinterface_h
 #define bifurcationinterface_h
 
-//#include "nummet.h"
-//#include "convergedreason.h"
-//#include "linsystsolvertype.h"
-//#include "sparsemtrxtype.h"
 #include "sparsemtrx.h"
 #include "oofemcfg.h"
 #include "floatarray.h"
 #include "floatmatrix.h"
 
 #include <cstdio>
-//#include "inputrecord.C"
-
-
 namespace oofem {
-//class EngngModel;
-//class SparseMtrx;
-//class FloatArray;
 
 /**
  * Interface for bifurcation and continuation analysis
@@ -81,22 +71,16 @@ protected:
     // Filled in by checkPD, reported in the .out file by the solver printState.
     bool pdCheckPerformed = false; // true if checkPD has been run for the current step
     bool pdLastResult     = true; // result of the last checkPD call
+    bool pdInertiaComplete = true;
     int pdNumNegPivots    = 0; // number of negative pivots of the LDL^T factorization (inertia)
     double pdMinPivot     = 0.; // smallest diagonal entry of D; a pivot, not an eigenvalue
     int pdMatrixSize      = 0; // size of the checked matrix, identifies a condensed one
 
 public:
-    /**
-     * Constructor.
-     * @param d Domain which solver belongs to.
-     * @param m Engineering model which solver belongs to.
-     */
-    BifurcationInterface(){};
-    virtual ~BifurcationInterface(){};
-    //void initializeFrom( InputRecord &ir ){};
-    
+    virtual ~BifurcationInterface() = default;
+
     virtual bool checkPD( SparseMtrx &A ) = 0;
-    virtual void CholeskyUpdate( SparseMtrx &Ae, FloatArray &b, FloatArray &x ) { OOFEM_LOG_INFO( "Solver cannot perform Cholesky bifurcation\n" ); }; 
+    virtual bool CholeskyUpdate( SparseMtrx &, FloatArray &, FloatArray & ) { return false; }
     virtual int computeEigenValuesVectors( SparseMtrx &A, FloatArray &evaluesFA, FloatMatrix &evectorsFM )
     {
         OOFEM_LOG_INFO( "Solver cannot compute eigenvectors\n" );
@@ -110,7 +94,7 @@ public:
     virtual bool canCholeskyBifurcation() { return false; };
     virtual bool canComputeEigenVectors() { return false; };
 
-    void performBifurcation( SparseMtrx &Ae, FloatArray &b, FloatArray &x );
+    bool performBifurcation( SparseMtrx &A, FloatArray &b, FloatArray &x );
     void setEigenValuesVectors( SparseMtrx &A, FloatArray &Xeigs );
     void setBifurcation( bool doBif ) { this->bifurcation = doBif; }
     void setCholesky( bool doChol ) { this->choleskyBif = doChol; }
@@ -146,16 +130,19 @@ public:
      * after the step has been completed. Called by checkPD implementations.
      * @param isPD True if the checked matrix is positive definite.
      * @param numNegPivots Number of negative pivots of the LDL^T factorization. By
-     * Sylvester's law of inertia this equals the number of negative eigenvalues.
+     * Sylvester's law of inertia this equals the number of negative eigenvalues
+     * after a complete factorization.
      * @param minPivot Smallest diagonal entry of D. Its sign is meaningful, its
      * magnitude is a pivot and must not be interpreted as the smallest eigenvalue.
      * @param matrixSize Size of the checked matrix. Reported so that a check performed
      * on a statically condensed matrix can be told apart from one on the full tangent.
+     * @param complete Whether the full inertia could be determined.
      */
-    void storePDStatus( bool isPD, int numNegPivots, double minPivot, int matrixSize )
+    void storePDStatus( bool isPD, int numNegPivots, double minPivot, int matrixSize, bool complete = true )
     {
         this->pdCheckPerformed = true;
         this->pdLastResult     = isPD;
+        this->pdInertiaComplete = complete;
         this->pdNumNegPivots   = numNegPivots;
         this->pdMinPivot       = minPivot;
         this->pdMatrixSize     = matrixSize;
@@ -169,6 +156,7 @@ public:
     {
         this->pdCheckPerformed = false;
         this->pdLastResult     = true;
+        this->pdInertiaComplete = true;
         this->pdNumNegPivots   = 0;
         this->pdMinPivot       = 0.;
         this->pdMatrixSize     = 0;
@@ -177,7 +165,8 @@ public:
     bool givePDCheckPerformed() const { return this->pdCheckPerformed; }
     /// Returns the result of the last recorded definiteness check.
     bool giveLastPDResult() const { return this->pdLastResult; }
-    /// Returns the number of negative pivots (equal to the number of negative eigenvalues).
+    bool givePDInertiaComplete() const { return this->pdInertiaComplete; }
+    /// Returns the number of negative pivots found by the last factorization.
     int giveNumNegPivots() const { return this->pdNumNegPivots; }
     /// Returns the smallest diagonal entry of D of the last recorded check.
     double giveMinPivot() const { return this->pdMinPivot; }

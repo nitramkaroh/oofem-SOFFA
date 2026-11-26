@@ -367,7 +367,9 @@ NRSolver :: solve(SparseMtrx &k, FloatArray &R, FloatArray *R0,
             //              k.writeToFile("k.txt");
             //            }
 
-            linSolver->solve(k, rhs, ddX);
+            if ( linSolver->solve(k, rhs, ddX) != CR_CONVERGED ) {
+                throw ConvergenceException( "Newton tangent solve failed" );
+            }
         }
         ////////
         //FloatMatrix kFM;
@@ -568,7 +570,7 @@ void NRSolver::performBifurcationAnalysis( SparseMtrx &k, FloatArray &X, FloatAr
         if ( converged ) {
             engngModel->updateComponent( tStep, NonLinearLhs, domain );
             applyConstraintsToStiffness( k );
-            bool isPD = stabSolver->checkPD( k );
+            std::unique_ptr<EigenMtrx> reduced;
 
             
             ///////////////////////
@@ -599,20 +601,18 @@ void NRSolver::performBifurcationAnalysis( SparseMtrx &k, FloatArray &X, FloatAr
 
             EigenMtrx *k_eigmat = dynamic_cast<EigenMtrx *>( &k );
             if ( exVal && k_eigmat ){
-                std::unique_ptr<EigenMtrx> k_condensed = k_eigmat->doStaticCondensation( indPressure );
-                // k_condensed->printYourself();
-                isPD = stabSolver->checkPD( *k_condensed );
-            } 
-            //////////////////////
+                reduced = k_eigmat->doStaticCondensation( indPressure );
+            }
 
             // Independently verify the negative result with the smallest
             // eigenpair computed by the stability solver.
             FloatArray eigenvalues;
-            FloatMatrix eigenvectors;
-            int nconv = stabSolver->computeEigenValues( k, eigenvalues );
+            SparseMtrx &checkedTangent = reduced ? static_cast<SparseMtrx &>( *reduced ) : k;
+            const bool isPD = stabSolver->checkPD( checkedTangent );
+            int nconv = stabSolver->computeEigenValues( checkedTangent, eigenvalues );
             if ( nconv > 0 ) {
                 bool isPD_check = eigenvalues.at( 1 ) > 0.0;
-                if ( isPD_check != isPD ) {
+                if ( stabSolver->givePDInertiaComplete() && isPD_check != isPD ) {
                     OOFEM_WARNING( "Positive-definiteness checks disagree" );
                 }
             } else {
@@ -622,7 +622,7 @@ void NRSolver::performBifurcationAnalysis( SparseMtrx &k, FloatArray &X, FloatAr
 
             
             //if ( !isPD && stabSolver->giveNumFoundSols() < 1 ) { // If matrix is not PD
-            if ( !isPD ) { // If matrix is not PD
+            if ( !isPD && stabSolver->givePDInertiaComplete() ) {
                 OOFEM_LOG_INFO( "Negative eigenvalue\n" );
                 double tfun = this->engngModel->giveDomain( 1 )->giveFunction( 4 )->evaluateAtTime( tStep->giveIntrinsicTime() );
                 OOFEM_LOG_INFO( "gamma=%f\n", tfun );

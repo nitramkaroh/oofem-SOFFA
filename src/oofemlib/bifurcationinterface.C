@@ -33,7 +33,12 @@
  */
 
 #include "bifurcationinterface.h"
-#include "mathfem.h"
+#include "convergenceexception.h"
+#include "error.h"
+
+#include <algorithm>
+#include <cmath>
+
 namespace oofem {
 
 void BifurcationInterface::printPDStatus( FILE *outputStream ) const
@@ -42,62 +47,76 @@ void BifurcationInterface::printPDStatus( FILE *outputStream ) const
         return; // no converged solution has been checked in this step
     }
 
-    // The number of negative pivots of the LDL^T factorization equals the number of
-    // negative eigenvalues by Sylvester's law of inertia. The smallest pivot is reported
-    // as a pivot on purpose, it is not the smallest eigenvalue and does not scale like one.
-    fprintf( outputStream, "Stability of converged solution : %s\n",
-        this->pdLastResult ? "positive definite" : "INDEFINITE" );
-    fprintf( outputStream, "  number of negative eigenvalues : %d\n", this->pdNumNegPivots );
-    fprintf( outputStream, "  smallest diagonal pivot of D   : %+11.5e\n", this->pdMinPivot );
+    if ( this->pdInertiaComplete ) {
+        const char *verdict = this->pdLastResult ? "positive definite"
+            : this->pdNumNegPivots == this->pdMatrixSize ? "negative definite" : "INDEFINITE";
+        fprintf( outputStream, "Stability of converged solution : %s\n", verdict );
+        // A complete LDL^T gives the inertia by Sylvester's law. Report D separately.
+        fprintf( outputStream, "  number of negative eigenvalues : %d\n", this->pdNumNegPivots );
+        fprintf( outputStream, "  smallest diagonal pivot of D   : %+11.5e\n", this->pdMinPivot );
+    } else {
+        fprintf( outputStream, "Stability of converged solution : undetermined (inertia incomplete)\n" );
+        fprintf( outputStream, "  negative pivots computed       : %d\n", this->pdNumNegPivots );
+    }
     fprintf( outputStream, "  size of the checked matrix     : %d\n\n", this->pdMatrixSize );
 }
 
 
-void BifurcationInterface::setEigenValuesVectors( SparseMtrx&A, FloatArray &Xeigs )
+void BifurcationInterface::setEigenValuesVectors( SparseMtrx &A, FloatArray &X )
 {
-    FloatArray evaluesFA;
-    FloatMatrix evectorsFM;
-    int tmp = this->computeEigenValuesVectors( A, evaluesFA, evectorsFM );
-    this->storeEigenValuesVectors( evaluesFA, evectorsFM, Xeigs );
+    FloatArray values;
+    FloatMatrix vectors;
+    const int count = this->computeEigenValuesVectors( A, values, vectors );
+    if ( count <= 0 || values.giveSize() != count || vectors.giveNumberOfColumns() != count
+         || vectors.giveNumberOfRows() != A.giveNumberOfRows() || vectors.giveNumberOfRows() > X.giveSize() ) {
+        this->eigenvalues.clear();
+        this->evectors.clear();
+        this->Xeigs.clear();
+        throw ConvergenceException( "Could not compute an eigenmode for bifurcation" );
+    }
+    this->storeEigenValuesVectors( values, vectors, X );
 }
 
-void BifurcationInterface::performBifurcation( SparseMtrx &Ae, FloatArray &b, FloatArray &x )
+bool BifurcationInterface::performBifurcation( SparseMtrx &A, FloatArray &b, FloatArray &x )
 {
-    if ( this->bifurcation ) { // if bifurcatuion should be performed
-        if ( this->choleskyBif ) { // using cholesky
-            this->CholeskyUpdate( Ae, b, x ); // Update cholesky at the derived class
-
-        } else if ( this->deflationBifurcation ) { // Do deflation analysis
-            //int p             = 2;
-            //int pp             = 0.5; // now set to member var
-            double alph_defl  = 1.;
-            double dx_norm    = this->dx_Defl.computeNorm();
-            //double gamma      = this->p / ( dx_norm * dx_norm + alph_defl * pow( dx_norm, this->p + 2 ) );
-            //double gamma =pp / ( dx_norm * dx_norm + alph_defl * pow( dx_norm,pp + 2 ) );
-
-            // normalize gamma 
-            double xd_norm = this->giveX0Defl().computeNorm();
-            double xd_norm_p = pow( xd_norm, this->p );
-            double gamma     = this->p / ( dx_norm * dx_norm + pow( dx_norm, this->p + 2 ) / xd_norm_p );
-
-            // apply Sherman-Morrison
-            double vt_xold = this->dx_Defl.dotProduct( x );
-            x              = x * ( 1 - gamma * vt_xold / ( 1 + gamma * vt_xold ) ); // Modify the classical solution
-
-            //// alternatively
-            //double s = dx_norm * dx_norm;
-            //double fact = ( s * s + s ) / ( s * s + s + 2. * vt_xold );
-            //x           = x * fact;
-
-        } else { // Spectra eigenvector bifurcation
-            FloatArray evectorFAmax;
-            this->getEigenVectors().copyColumn( evectorFAmax, this->getEigenVectors().giveNumberOfColumns() ); // Chosen eigenvector in array
-
-            // perturbate the solution by the eigenvector
-            x   = this->alpha * evectorFAmax;
-            this->setBifurcation( false ); // In the next iterations dont do bifurcation
-        }
+    if ( !this->bifurcation ) {
+        return true;
     }
+    if ( this->choleskyBif ) {
+        return this->CholeskyUpdate( A, b, x );
+    }
+    if ( this->deflationBifurcation ) {
+        if ( this->dx_Defl.giveSize() != x.giveSize() ) {
+            OOFEM_WARNING( "Deflation displacement has the wrong size" );
+            return false;
+        }
+        const double distance = this->dx_Defl.computeNorm();
+        const double referenceNorm = this->x0_Defl.computeNorm();
+        const double gamma = this->p / ( distance * distance + std::pow( distance, this->p + 2 ) / std::pow( referenceNorm, this->p ) );
+        // Sherman-Morrison correction, simplified to avoid cancellation.
+        const double denominator = 1. + gamma * this->dx_Defl.dotProduct( x );
+        if ( denominator == 0. || !std::isfinite( denominator ) ) {
+            OOFEM_WARNING( "Deflation correction has a singular denominator" );
+            return false;
+        }
+        x.times( 1. / denominator );
+    } else {
+        const int column = this->evectors.giveNumberOfColumns();
+        if ( column == 0 || this->evectors.giveNumberOfRows() != x.giveSize() ) {
+            OOFEM_WARNING( "No compatible eigenmode is available for bifurcation" );
+            return false;
+        }
+        this->evectors.copyColumn( x, column );
+        x.times( this->alpha );
+    }
+    if ( !std::all_of( x.begin(), x.end(), []( double value ) { return std::isfinite( value ); } ) ) {
+        OOFEM_WARNING( "Bifurcation correction is not finite" );
+        return false;
+    }
+    if ( !this->deflationBifurcation ) {
+        this->setBifurcation( false ); // The eigenmode perturbation is applied once.
+    }
+    return true;
 }
 
 void BifurcationInterface::storeEigenValuesVectors( FloatArray &evaluesFA, FloatMatrix &evectorsFM, FloatArray &Xeigs )
@@ -106,15 +125,10 @@ void BifurcationInterface::storeEigenValuesVectors( FloatArray &evaluesFA, Float
     this->evectors    = evectorsFM;
     this->Xeigs       = Xeigs;
 
-    // check size
-    int nx  = Xeigs.giveSize();
-    int nev = evectorsFM.giveNumberOfColumns();
-    if ( evaluesFA.giveSize() != nx ) {
-        //this->eigenvalues.resizeWithValues( nx );
-        this->evectors.resizeWithData( nx, nev );
+    // For the legacy condensation path the eliminated pressure DOFs are last.
+    if ( this->evectors.giveNumberOfRows() < Xeigs.giveSize() ) {
+        this->evectors.resizeWithData( Xeigs.giveSize(), evectorsFM.giveNumberOfColumns() );
     }
-
-
 }
 
 } // namespace oofem

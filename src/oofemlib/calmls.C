@@ -71,6 +71,15 @@ namespace oofem {
 
 REGISTER_SparseNonLinearSystemNM(CylindricalALM)
 
+namespace {
+void solveTangent( SparseLinearSystemNM &solver, SparseMtrx &tangent, FloatArray &rhs, FloatArray &increment )
+{
+    if ( solver.solve( tangent, rhs, increment ) != CR_CONVERGED ) {
+        throw ConvergenceException( "CALM tangent solve failed" );
+    }
+}
+} // namespace
+
 CylindricalALM :: CylindricalALM(Domain *d, EngngModel *m) :
     SparseNonLinearSystemNM(d, m), calm_HPCWeights(), calm_HPCIndirectDofMask(), calm_HPCDmanDofSrcArray(), ccDofGroups(), old_dX()
 {
@@ -206,7 +215,7 @@ restart:
     dX.zero();
     //engngModel->updateComponent(tStep, InternalRhs, domain); // By not updating this, one obtains the old equilibrated tangent.
     engngModel->updateComponent(tStep, NonLinearLhs, domain);
-    linSolver->solve(k, R, deltaXt);
+    solveTangent( *linSolver, k, R, deltaXt );
 
     // If desired by the user, the solution is (slightly) perturbed, so that various symmetries can be broken.
     // This is useful e.g. to trigger localization in a homogeneous material under uniform stress without
@@ -274,7 +283,7 @@ restart:
     if ( R0 ) {
         rhs.add(* R0);
     }
-    linSolver->solve(k, rhs, dX);
+    solveTangent( *linSolver, k, rhs, dX );
     X.add(dX);
 
     nite = 0;
@@ -307,7 +316,7 @@ restart:
             //
             // compute deltaXt for i-th iteration
             //
-            linSolver->solve(k, R, deltaXt);
+            solveTangent( *linSolver, k, R, deltaXt );
         }
 
         // B.2.
@@ -321,7 +330,7 @@ restart:
 
         rhs.subtract(F);
         deltaX_.resize(neq);
-        linSolver->solve(k, rhs, deltaX_);
+        solveTangent( *linSolver, k, rhs, deltaX_ );
         eta = 1.0;
         //
         // B.3.
@@ -1625,7 +1634,7 @@ restart:
     engngModel->updateComponent( tStep, NonLinearLhs, domain );
     FloatArray negFint( Fint_lam ); // solve() takes a non-const right-hand side, so no temporary here
     negFint.times( -1. );
-    linSolver->solve( k, negFint, deltaXt );
+    solveTangent( *linSolver, k, negFint, deltaXt );
 
     // If desired by the user, the solution is (slightly) perturbed, so that various symmetries can be broken.
     // This is useful e.g. to trigger localization in a homogeneous material under uniform stress without
@@ -1722,7 +1731,7 @@ restart:
     rhs.subtract( F );
     /////////////
 
-    linSolver->solve( k, rhs, dX );
+    solveTangent( *linSolver, k, rhs, dX );
     X.add( dX );
 
     nite = 0;
@@ -1793,10 +1802,9 @@ restart:
             //
             // compute deltaXt for i-th iteration
             //
-            //linSolver->solve( k, R, deltaXt );
             FloatArray negFintIt( Fint_lam );
             negFintIt.times( -1. );
-            linSolver->solve( k, negFintIt, deltaXt );
+            solveTangent( *linSolver, k, negFintIt, deltaXt );
         }
 
         // B.2.
@@ -1810,7 +1818,7 @@ restart:
 
         rhs.subtract( F );
         deltaX_.resize( neq );
-        linSolver->solve( k, rhs, deltaX_ );
+        solveTangent( *linSolver, k, rhs, deltaX_ );
         eta = 1.0;
         //
         // B.3.
@@ -2158,7 +2166,7 @@ void MaterialCylindricalALM::performBifurcationAnalysis( SparseMtrx &k, FloatArr
             ///////////////////
 
              //if ( !isPD && stabSolver->giveNumFoundSols() < 1 ) { // If matrix is not PD
-            if ( !isPD ) { // If matrix is not PD
+            if ( !isPD && stabSolver->givePDInertiaComplete() ) {
 
                 OOFEM_LOG_INFO( "Negative eigenvalue\n" );
                 /////////
@@ -3037,9 +3045,6 @@ CylindricalALMStability ::solve( SparseMtrx &k, FloatArray &R, FloatArray *R0,
     const FloatArray &internalForcesEBENorm, double &ReachedLambda, referenceLoadInputModeType rlm,
     int &nite, TimeStep *tStep )
 {
-    const double basePerturbationAmplitude = 1.0e-4;
-    double perturbationAmplitude           = basePerturbationAmplitude;
-    int numtrials                          = 0;
 
     FloatArray rhs, deltaXt, deltaX_, dXm1, XInitial;
     FloatArray ddX; // total increment of displacements in iteration
@@ -3182,7 +3187,7 @@ restart:
     // The internal forces are not updated here, so that the tangent is still the equilibrated
     // tangent of the last converged state.
     engngModel->updateComponent( tStep, NonLinearLhs, domain );
-    linSolver->solve( k, R, deltaXt );
+    solveTangent( *linSolver, k, R, deltaXt );
 
     // If desired by the user, the solution is (slightly) perturbed, so that various symmetries can be broken.
     // This is useful e.g. to trigger localization in a homogeneous material under uniform stress without
@@ -3261,7 +3266,7 @@ restart:
             rhs.subtract( R0_old );
         }
     }
-    linSolver->solve( k, rhs, dX );
+    solveTangent( *linSolver, k, rhs, dX );
     X.add( dX );
 
     nite = 0;
@@ -3294,7 +3299,7 @@ restart:
             //
             // compute deltaXt for i-th iteration
             //
-            linSolver->solve( k, R, deltaXt );
+            solveTangent( *linSolver, k, R, deltaXt );
         }
 
         // B.2.
@@ -3308,7 +3313,7 @@ restart:
 
         rhs.subtract( F );
         deltaX_.resize( neq );
-        linSolver->solve( k, rhs, deltaX_ );
+        solveTangent( *linSolver, k, rhs, deltaX_ );
         eta = 1.0;
         //
         // B.3.
@@ -3338,10 +3343,6 @@ restart:
                 dX.zero();
                 // restore initial stiffness
                 engngModel->updateComponent( tStep, NonLinearLhs, domain );
-
-                // the perturbation trial count/amplitude is tied to the (now reset) displacement state
-                numtrials             = 0;
-                perturbationAmplitude = basePerturbationAmplitude;
 
                 OOFEM_LOG_INFO( "CALMLS:       Iteration Reset ...\n" );
 
@@ -3405,107 +3406,21 @@ restart:
         converged = this->checkConvergence( R, R0, F, X, ddX, Lambda, RR0, RR, drProduct,
             internalForcesEBENorm, nite, errorOutOfRangeFlag );
 
-        // Check the tangent stiffness at the converged equilibrium state. Do
-        // not perturb the solution here; that will be handled separately.
-        bool doPerturbation = false;
-        if ( converged && stabSolver && stabSolver->canComputeEigenVectors() ) {
+        if ( converged && nite >= minIterations && !errorOutOfRangeFlag && stabSolver ) {
+            // Check the tangent of the accepted equilibrium in the requested
+            // space of perturbations, assembling it only once.
             engngModel->updateComponent( tStep, NonLinearLhs, domain );
-            bool isPD = stabSolver->checkPD( k );
-            if ( !isPD ) {
-                OOFEM_LOG_INFO( "Negative eigenvalue\n" );
-            }
-        }
-        auto *eigenK = dynamic_cast<EigenMtrx *>( &k );
-        if ( converged && stabSolver && eigenK ) {
-            engngModel->updateComponent( tStep, NonLinearLhs, domain );
-            // Make a copy of the stiffness matrix
-            EigenMtrx Kcopy( *eigenK );
-            // Remove the DOFs held fixed by the stability check whenever such a set is
-            // available, see givePDConstrainedDofMask. This check runs after the one of the
-            // full tangent above, so it is the one the solver records and printState reports.
             const IntArray &pdMask = this->givePDConstrainedDofMask();
-            if ( pdMask.giveSize() ) {
-                std::unique_ptr<EigenMtrx> Kdel = Kcopy.removeRowsAndColumns( pdMask );
-
-                bool isPD2 = stabSolver->checkPD( *Kdel );
-                if ( !isPD2 ) {
-
-                    OOFEM_LOG_INFO( "Negative eigenvalue of the constrained matrix\n" );
-
-                    if (doPerturbation) {
-                        FloatArray eigenvalues;
-                        FloatMatrix eigenvectors;
-                        int nconv = stabSolver->computeEigenValuesVectors( *Kdel, eigenvalues, eigenvectors );
-                        FloatArray direction; // get eigenvectors
-                        
-
-                        if ( nconv > 0 ) {
-                            eigenvectors.copyColumn( direction, 1 );
-
-                            if ( eigenvalues.at( 1 ) > 0.0 ) {
-                                OOFEM_WARNING( "Positive-definiteness checks disagree" );
-                            } else {
-                                // Reconstruct the full eigenvector by inserting zeros
-                                FloatArray fullEigenvector;
-                                int totalNrOfEquations = X.giveSize();
-                                fullEigenvector.resize( totalNrOfEquations );
-                                fullEigenvector.zero();
-
-                                std::vector<bool> removed( totalNrOfEquations + 1, false );
-                                for ( int i = 1; i <= pdMask.giveSize(); ++i ) {
-                                    removed[pdMask.at( i )] = true;
-                                }
-
-                                int redEq = 1;
-                                for ( int eq = 1; eq <= totalNrOfEquations; ++eq ) {
-                                    if ( !removed[eq] ) {
-                                        fullEigenvector.at( eq ) = direction.at( redEq++ );
-                                    }
-                                }
-
-                                // Normalize
-                                fullEigenvector.normalize();
-
-                                // Perturb current displacement vector
-                                perturbationAmplitude = basePerturbationAmplitude * ( 1.5 * numtrials + 1 );
-                                numtrials++;
-
-                                OOFEM_LOG_INFO(
-                                    "Perturbing along eigenmode: "
-                                    "lambda_min = %.8e, "
-                                    "amplitude = %.8e\n",
-                                    eigenvalues.at( 1 ),
-                                    perturbationAmplitude );
-
-
-                                X.add( perturbationAmplitude, fullEigenvector );
-
-                                OOFEM_LOG_INFO( "Perturbed solution along the unstable eigenmode; "
-                                                 "restarting as a new arc-length step from the perturbed state.\n" );
-
-                                // Correcting at fixed Lambda would solve against the (near-)singular
-                                // tangent right at the bifurcation point, and folding the (large) kick
-                                // into the current step's dX would blow past the arc-length radius deltaL
-                                // and trip the negative-discriminant restart below, undoing the perturbation.
-                                // Instead, treat the perturbed configuration as the baseline for a fresh
-                                // arc-length predictor step, so the arc-length constraint stays in control.
-                                XInitial = X;
-                                dX.zero();
-                                ddX.zero();
-                                engngModel->updateComponent( tStep, InternalRhs, domain );
-
-                                calm_NR_OldMode  = calm_NR_Mode;
-                                calm_NR_Mode     = calm_fullNRM;
-                                calm_NR_ModeTick = CALM_DEFAULT_NRM_TICKS;
-                                goto restart;
-                            }
-                        } else {
-                            OOFEM_WARNING( "Could not compute eigenpairs for positive-definiteness check" );
-                        }
-
-                    }
-                    
-                }
+            const auto *eigenMatrix = dynamic_cast<const EigenMtrx *>( &k );
+            bool positiveDefinite;
+            if ( eigenMatrix && pdMask.giveSize() > 0 ) {
+                auto reduced = eigenMatrix->removeRowsAndColumns( pdMask );
+                positiveDefinite = stabSolver->checkPD( *reduced );
+            } else {
+                positiveDefinite = stabSolver->checkPD( k );
+            }
+            if ( !positiveDefinite && stabSolver->givePDInertiaComplete() ) {
+                OOFEM_LOG_INFO( "Checked tangent stiffness has a negative eigenvalue\n" );
             }
         }
 
@@ -3542,10 +3457,6 @@ restart:
                 dX.zero();
                 // restore initial stiffness
                 engngModel->updateComponent( tStep, NonLinearLhs, domain );
-
-                // the perturbation trial count/amplitude is tied to the (now reset) displacement state
-                numtrials             = 0;
-                perturbationAmplitude = basePerturbationAmplitude;
 
                 OOFEM_LOG_INFO( "CALMLS:       Iteration Reset ...\n" );
 

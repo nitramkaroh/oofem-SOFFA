@@ -37,23 +37,21 @@
 
 #include "sparselinsystemnm.h"
 
-#include <Eigen/Dense>
-#include <Eigen/Sparse>
-#include <Eigen/SparseQR>
-
+#include <string>
 
 #define _IFT_EigenSolver_Name "eigen"
+#define _IFT_EigenSolver_eigenmethod "eigenmethod"
 
 namespace oofem {
 /**
- * Implements the solution of linear system of equation in the form @f$ A\cdot x=b @f$ using solvers
- * from eigen.tuxfamily.org. 
+ * Solves a square sparse linear system @f$ A x=b @f$ using Eigen.
+ * The default LLT method requires a symmetric positive definite matrix. LDLT
+ * requires symmetry and nonzero pivots. LU and QR accept general matrices.
  */
 class OOFEM_EXPORT EigenSolver : public SparseLinearSystemNM
 {
 protected:
-    std::string method;
-    bool isSingular = false;
+    std::string method = "llt";
 
 public:
     /**
@@ -63,20 +61,19 @@ public:
      */
     EigenSolver( Domain *d, EngngModel *m );
 
-    virtual ~EigenSolver();
+    ~EigenSolver() override;
 
     /// Initializes receiver from given record.
     void initializeFrom( InputRecord &ir ) override;
 
+    /// Returns CR_FAILED on numerical failure and writes x only on success.
     ConvergedReason solve( SparseMtrx &A, FloatArray &b, FloatArray &x ) override;
 
-    void setMethod( std::string methodSet ) { this->method = methodSet; };
-
-    //virtual void solveLDLT( Eigen::SparseMatrix<double> &A, const Eigen::VectorXd &b, Eigen::VectorXd &x);
+    void setMethod( std::string methodSet ) { this->method = methodSet; }
 
     const char *giveClassName() const override { return "EigenSolver"; }
     LinSystSolverType giveLinSystSolverType() const override { return ST_Eigen; }
-    SparseMtrxType giveRecommendedMatrix( bool symmetric ) const override { return SMT_EigenMtrx; }
+    SparseMtrxType giveRecommendedMatrix( bool ) const override { return SMT_EigenMtrx; }
 };
 } // end namespace oofem
 #endif // eigensolver_h

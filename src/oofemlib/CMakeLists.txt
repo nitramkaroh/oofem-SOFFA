@@ -125,7 +125,10 @@ if (USE_PARDISO_ORG)
 endif ()
 
 if (USE_EIGEN)
-  list (APPEND core_nm eigensolver.C eigenmtrx.C eigensolverstability.C)
+  list (APPEND core_nm eigensolver.C eigenmtrx.C)
+  if (USE_SPECTRA)
+    list (APPEND core_nm eigensolverstability.C)
+  endif ()
 endif ()
 
 

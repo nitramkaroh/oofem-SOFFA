@@ -294,14 +294,16 @@ void StaticStructural :: solveYourselfAt(TimeStep *tStep)
                 OOFEM_LOG_RELEVANT("Solving for increment\n");
             }
 
-            linSolver->solve(*stiffnessMatrix, extrapolatedForces, incrementOfSolution);
-
-            if( this->giveProblemScale() == macroScale ) {
-                OOFEM_LOG_RELEVANT("Initial guess found\n");
+            if ( linSolver->solve(*stiffnessMatrix, extrapolatedForces, incrementOfSolution) == CR_CONVERGED ) {
+                if ( this->giveProblemScale() == macroScale ) {
+                    OOFEM_LOG_RELEVANT("Initial guess found\n");
+                }
+                this->solution.add(incrementOfSolution);
+                this->updateSolution(solution, tStep, this->giveDomain(di));
+            } else {
+                incrementOfSolution.zero();
+                OOFEM_LOG_INFO("Tangent extrapolation failed, using the previous solution as the initial guess\n");
             }
-
-            this->solution.add(incrementOfSolution);
-            this->updateSolution(solution, tStep, this->giveDomain(di));
         }
     } else if ( this->initialGuessType != IG_None ) {
         OOFEM_ERROR("Initial guess type: %d not supported", initialGuessType);

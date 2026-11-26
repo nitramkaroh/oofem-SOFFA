@@ -1028,6 +1028,9 @@ endif ()
 
 if (BUILD_TESTING AND USE_SM)
     add_dependencies (tests oofem test_iga_nurbs3d_gradient test_surface_mechanics)
+    if (TARGET test_eigen_stability)
+        add_dependencies (tests test_eigen_stability)
+    endif ()
 endif ()
 
 ######################## Tests of Python bindings ########################################

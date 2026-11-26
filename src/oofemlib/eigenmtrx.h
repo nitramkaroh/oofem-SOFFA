@@ -39,16 +39,14 @@
 
 #include "sparsemtrx.h"
 #include "intarray.h"
-#include <Eigen/Dense>
 
 #include <Eigen/Sparse>
 
 #define _IFT_EigenMtrx_Name "EigenMtrx"
 
-#include <array>
 #include <cmath>
-#include <fstream>
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -97,24 +95,13 @@ public:
             return false; // no factorization has been attempted
         }
 
-        const VectorType D     = this->vectorD();
-        const Eigen::Index n   = D.size();
-        bool complete          = this->info() == Eigen::Success;
-        Eigen::Index inspected = n;
-        if ( !complete ) {
-            // the pivots before the breakdown are nonzero, the breakdown pivot itself is stored as zero
-            inspected = 0;
-            while ( inspected < n && D[inspected] != 0. ) {
-                inspected++;
-            }
-            if ( inspected < n ) {
-                inspected++;
-            }
-        }
-
+        // vectorD() copies the entire vector, including any entries Eigen did not initialize.
+        const VectorType &pivots = this->m_diag;
+        const bool succeeded = this->info() == Eigen::Success;
+        bool complete = succeeded;
         double smallest = std::numeric_limits<double>::infinity();
-        for ( Eigen::Index i = 0; i < inspected; i++ ) {
-            const double Di = D[i];
+        for ( Eigen::Index i = 0; i < pivots.size(); i++ ) {
+            const double Di = pivots[i];
             if ( !std::isfinite( Di ) ) {
                 complete = false;
                 continue;
@@ -124,6 +111,9 @@ public:
             }
             if ( Di < 0. ) {
                 numNegative++;
+            }
+            if ( !succeeded && Di == 0. ) {
+                break; // Eigen stores the zero pivot that caused the breakdown last.
             }
         }
         if ( std::isfinite( smallest ) ) {
@@ -149,10 +139,7 @@ public:
         if ( this->m_matrix.nonZeros() > 0 ) { // otherwise L == I
             this->matrixL().solveInPlace( x );
         }
-        const VectorType absD = this->vectorD().cwiseAbs();
-        if ( absD.size() > 0 ) {
-            x = absD.asDiagonal().inverse() * x;
-        }
+        x.array() /= this->m_diag.array().abs();
         if ( this->m_matrix.nonZeros() > 0 ) { // otherwise U == I
             this->matrixU().solveInPlace( x );
         }
@@ -164,62 +151,39 @@ public:
 };
 
 
-/// Factorizations of EigenMtrx (the index into its cache of factorizations).
-enum FactorizationType {
-    FT_LLT,
-    FT_LU,
-    FT_QR,
-    FT_LDLT
-};
-
 /**
  * Sparse matrix stored with the Eigen library (Eigen::SparseMatrix<double>, type SMT_EigenMtrx).
  * The compressed matrix EigMat holds the values. assemble only collects (row, column, value) triplets,
- * skipping zero entries off the diagonal; they are added to EigMat on demand (createMatrixFromTriplets,
- * called by every access to the values), so that the matrix is built once per assembly. Values changed
- * through at() stay in EigMat. The version counts the changes of the values; the factorizations
- * (LLT, LU, QR, LDL^T) are cached together with the version they were computed for. at() takes 1-based
+ * skipping zero entries off the diagonal. They are added to EigMat on the next access to the values.
+ * The version tracks matrix changes, and the stability LDL^T factorization is cached when the
+ * version can account for every change. at() takes 1-based
  * indices like every SparseMtrx; getBlock, the static condensations and removeRowsAndColumns take
  * 1-based equation numbers as well.
  */
 class OOFEM_EXPORT EigenMtrx : public SparseMtrx
 {
-
-
 protected:
     /// The matrix, kept compressed. Contributions still waiting in triplets are not included yet.
     mutable Eigen::SparseMatrix<double> EigMat;
 
     /// Contributions assembled since EigMat was last built, with 0-based indices.
     mutable std::vector<Eigen::Triplet<double> > triplets;
-    /// True if triplets holds contributions that have not been added to EigMat yet.
-    mutable bool tripletsPending = false;
 
-    /// Version of the matrix each FactorizationType was last computed for (-1: never computed).
-    std::array<SparseMtrxVersionType, 4> factorizedAtVersion = { { -1, -1, -1, -1 } };
-
-
-    // factorizations
-    Eigen::SimplicialLLT<Eigen::SparseMatrix<double> > LLT_factorization;
-    Eigen::SparseLU<Eigen::SparseMatrix<double> > LU_factorization;
-    Eigen::SparseQR<Eigen::SparseMatrix<double>, Eigen::COLAMDOrdering<int> > QR_factorization;
-    SimplicialLDLTderived<Eigen::SparseMatrix<double> > LDLT_factorization;
-
+    /// A caller can write through a reference from at() without calling the matrix again.
+    bool mutableEntryExposed = false;
+    SparseMtrxVersionType ldltVersion = -1;
+    SimplicialLDLTderived<Eigen::SparseMatrix<double> > ldltFactorization;
 
 public:
-    /** Constructor. Before any operation an internal profile must be built.
-     * @see buildInternalStructure
-     */
-    EigenMtrx( int n=0);
+    /// Creates a square matrix initialized to zero.
+    EigenMtrx( int n = 0 );
 
     /// Wraps a ready Eigen matrix: it is the value of the matrix, there are no pending contributions.
     EigenMtrx( Eigen::SparseMatrix<double> matrix );
 
-    /// Copies the current values (pending contributions included); the factorizations are not copied.
-    EigenMtrx( const EigenMtrx &EigenMtrxInput );
-
-    /// Destructor
-    virtual ~EigenMtrx() {}
+    /// Copies the current values, including pending contributions.
+    EigenMtrx( const EigenMtrx &other );
+    std::unique_ptr<SparseMtrx> clone() const override;
 
     // Overloaded methods:
     int buildInternalStructure( EngngModel *, int, const UnknownNumberingScheme &s ) override;
@@ -230,6 +194,7 @@ public:
     /**
      * Returns a reference to the entry (i, j), 1-based. An entry that is not stored is inserted first.
      * Counts as a change of the values (the version is increased), since the caller may write to it.
+     * A structural change can invalidate the returned reference.
      */
     double &at( int i, int j ) override;
     /// Returns the entry (i, j), 1-based; zero if it is not stored.
@@ -238,25 +203,13 @@ public:
     SparseMtrxType giveType() const override { return SMT_EigenMtrx; }
     bool isAsymmetric() const override { return true; }
 
-    /**
-     * Returns the Eigen matrix (read only) with all assembled contributions added. Its values are changed
-     * only through assemble, zero and at(), which keep the version and the cached factorizations consistent.
-     */
+    /// Returns a read-only view of the compressed matrix with all contributions added.
     const Eigen::SparseMatrix<double> &giveMatrix() const;
 
-    /// Returns the requested factorization, computed first if it does not belong to the current version.
-    template <typename Derived>
-    Eigen::SparseSolverBase<Derived>& giveFactorization( FactorizationType Factorization );
-
     /// Returns the LDL^T factorization (with access to D), computed first if needed; its info() tells whether it succeeded.
-    SimplicialLDLTderived<Eigen::SparseMatrix<double> >& giveLDLTFactorization();
+    const SimplicialLDLTderived<Eigen::SparseMatrix<double> > &giveLDLTFactorization();
 
-    /// Computes the given factorization of the current matrix and records the version it belongs to (also when it fails: check its info()).
-    void computeFactorization( FactorizationType factorizationType );
-
-    /// Returns true if the given factorization has been computed for the current version of the matrix.
-    bool isFactorized( FactorizationType factorizationType ) const;
-
+    void times( double scale ) override;
     void times( const FloatArray &x, FloatArray &answer ) const override;
 
     /// Adds the pending contributions (triplets) to the matrix. The version is not changed: the values were counted when assembled.
@@ -267,13 +220,12 @@ public:
     /// Writes the matrix in Eigen's text format to a file.
     void printToFile( const std::string &filename ) const;
 
-    ///////////
     /// Returns the block of p rows and q columns starting at row i, column j (1-based).
     std::unique_ptr<EigenMtrx> getBlock( int i, int j, int p, int q ) const;
     /**
      * Static condensation of the equations i, ..., n (block P) out of the matrix:
      * returns the Schur complement K_UU - K_UP K_PP^-1 K_PU of the equations 1, ..., i-1.
-     * K_PP is factorized by LDL^T, or by LU if LDL^T breaks down on a zero pivot; a singular K_PP is an error.
+     * K_PP is factorized by pivoted LU and must be nonsingular.
      */
     std::unique_ptr<EigenMtrx> doStaticCondensation( int i ) const;
     /// The same Schur complement as doStaticCondensation, stored in this matrix (its size becomes i-1).
@@ -281,15 +233,12 @@ public:
     /// Returns the block K_UU of the equations 1, ..., i-1 only, without condensation.
     std::unique_ptr<EigenMtrx> doStaticCondensationLagrange( int i ) const;
 
-    /// Returns the matrix without the rows and columns of the given equation numbers.
+    /// Returns the square matrix without the rows and columns of the given equation numbers.
     std::unique_ptr<EigenMtrx> removeRowsAndColumns( const IntArray &indsToDelete ) const;
-    ///////////
 
 protected:
     /// Stops with an error if (i, j) is not a 1-based position inside the matrix.
     void checkBounds( int i, int j ) const;
-    /// Returns true if the entry (r, c), 0-based, is stored in EigMat (which must be compressed).
-    bool hasStoredEntry( int r, int c ) const;
     /// Schur complement of the equations i, ..., n (1-based), shared by the static condensations.
     Eigen::SparseMatrix<double> computeSchurComplement( int i ) const;
 };
