@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace oofem {
 
@@ -165,413 +166,209 @@ BSplineInterpolation :: initializeFrom(InputRecord &ir)
 
 
 
-void BSplineInterpolation ::evalN( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+namespace {
+/**
+ * Jacobian J_am = X_m,a = sum_A N_A,a X_A,m of a patch filling its space (nsd parameters and coordinates) from the first
+ * derivative columns of BSplineInterpolation::evalBasis: rows the parameters, columns the coordinates, as
+ * FEInterpolation::giveJacobianMatrixAt.
+ */
+void evalPatchJacobian( FloatMatrix &jacobian, int nsd, const FloatMatrix &basis, const IntArray &cps, const FEICellGeometry &cellgeo )
+{
+    jacobian.resize( nsd, nsd );
+    jacobian.zero();
+    for ( int A = 0; A < cps.giveSize(); A++ ) {
+        const auto &X = cellgeo.giveVertexCoordinates( cps[A] );
+        if ( X.giveSize() < nsd ) {
+            OOFEM_ERROR( "control point %d has %d coordinates, the patch needs %d", cps[A], X.giveSize(), nsd );
+        }
+        for ( int a = 0; a < nsd; a++ ) {
+            for ( int m = 0; m < nsd; m++ ) {
+                jacobian( a, m ) += basis( A, 1 + a ) * X[m];
+            }
+        }
+    }
+}
+} // end anonymous namespace
+
+
+IntArray BSplineInterpolation::giveSpans( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
     const FEIIGAElementGeometryWrapper &gw = static_cast<const FEIIGAElementGeometryWrapper &>( cellgeo );
+    if ( gw.knotSpan ) {
+        return *gw.knotSpan;
+    }
     IntArray span( nsd );
-    int c = 1;
-    std ::vector<FloatArray> N( nsd );
-
-    if ( gw.knotSpan ) {
-        span = *gw.knotSpan;
-    } else {
-        for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan( numberOfControlPoints[i] - 1, degree[i], lcoords[i], knotVector[i] );
-        }
-    }
-    
     for ( int i = 0; i < nsd; i++ ) {
-        this->basisFuns( N[i], span[i], lcoords[i], degree[i], knotVector[i] );
+        span[i] = this->findSpan( numberOfControlPoints[i] - 1, degree[i], lcoords[i], knotVector[i] );
     }
-
-    answer.resize( giveNumberOfKnotSpanBasisFunctions( span ) );
-
-    if ( nsd == 1 ) {
-        for ( int k = 0; k <= degree[0]; k++ ) {
-            answer.at( c++ ) = N[0][k];
-        }
-    } else if ( nsd == 2 ) {
-        for ( int l = 0; l <= degree[1]; l++ ) {
-            for ( int k = 0; k <= degree[0]; k++ ) {
-                answer.at( c++ ) = N[0][k] * N[1][l];
-            }
-        }
-    } else if ( nsd == 3 ) {
-        for ( int m = 0; m <= degree[2]; m++ ) {
-            for ( int l = 0; l <= degree[1]; l++ ) {
-                for ( int k = 0; k <= degree[0]; k++ ) {
-                    answer.at( c++ ) = N[0][k] * N[1][l] * N[2][m];
-                }
-            }
-        }
-    } else {
-        OOFEM_ERROR( "evalN not implemented for nsd = %d", nsd );
-    }
-}
-
-double BSplineInterpolation :: evaldNdx(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const
-{
-    const FEIIGAElementGeometryWrapper &gw = static_cast< const FEIIGAElementGeometryWrapper& >(cellgeo);
-    FloatMatrix jacobian(nsd, nsd);
-    IntArray span(nsd);
-    double Jacob = 0.;
-    std :: vector< FloatMatrix > ders(nsd);
-
-    if ( gw.knotSpan ) {
-        span = * gw.knotSpan;
-    } else {
-        for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
-        }
-    }
-
-    for ( int i = 0; i < nsd; i++ ) {
-        this->dersBasisFuns(1, lcoords[i], span[i], degree [ i ], knotVector [ i ], ders [ i ]);
-    }
-
-    int count = giveNumberOfKnotSpanBasisFunctions(span);
-    answer.resize(count, nsd);
-    jacobian.zero();
-
-    if ( nsd == 1 ) {
-        int uind = span[0] - degree [ 0 ];
-        int ind = uind + 1;
-        for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-            const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-            jacobian(0, 0) += ders [ 0 ](1, k) * vertexCoords[0];       // dx/du=sum(dNu/du*x)
-        }
-
-        Jacob = jacobian.giveDeterminant();
-
-        if ( fabs(Jacob) < 1.0e-10 ) {
-            OOFEM_ERROR("evaldNdx - zero Jacobian");
-        }
-
-        int cnt = 0;
-        for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-            answer(cnt, 0) = ders [ 0 ](1, k) / Jacob;         // dN/dx=dN/du / dx/du
-            cnt++;
-        }
-    } else if ( nsd == 2 ) {
-        FloatArray tmp1(nsd), tmp2(nsd);
-
-        int uind = span[0] - degree [ 0 ];
-        int vind = span[1] - degree [ 1 ];
-        int ind = vind * numberOfControlPoints [ 0 ] + uind + 1;
-        for ( int l = 0; l <= degree [ 1 ]; l++ ) {
-            tmp1.zero();
-            tmp2.zero();
-            for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-                const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-
-                tmp1[0] += ders [ 0 ](1, k) * vertexCoords[0];            // sum(dNu/du*x)
-                tmp1[1] += ders [ 0 ](1, k) * vertexCoords[1]; // sum(dNu/du*y)
-
-                tmp2[0] += ders [ 0 ](0, k) * vertexCoords[0]; // sum(Nu*x)
-                tmp2[1] += ders [ 0 ](0, k) * vertexCoords[1]; // sum(Nu*y)
-            }
-
-            ind += numberOfControlPoints [ 0 ];
-
-            jacobian(0, 0) += ders [ 1 ](0, l) * tmp1[0]; // dx/du=sum(Nv*sum(dNu/du*x))
-            jacobian(0, 1) += ders [ 1 ](0, l) * tmp1[1]; // dy/du=sum(Nv*sum(dNu/du*y))
-
-            jacobian(1, 0) += ders [ 1 ](1, l) * tmp2[0]; // dx/dv=sum(dNv/dv*sum(Nu*x))
-            jacobian(1, 1) += ders [ 1 ](1, l) * tmp2[1]; // dy/dv=sum(dNv/dv*sum(Nu*y))
-        }
-
-        Jacob = jacobian.giveDeterminant();
-
-        if ( fabs(Jacob) < 1.0e-10 ) {
-            OOFEM_ERROR("evaldNdx - zero Jacobian");
-        }
-
-        int cnt = 0;
-        for ( int l = 0; l <= degree [ 1 ]; l++ ) {
-            for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-                tmp1[0] = ders [ 0 ](1, k) * ders [ 1 ](0, l); // dN/du=dNu/du*Nv
-                tmp1[1] = ders [ 0 ](0, k) * ders [ 1 ](1, l); // dN/dv=Nu*dNv/dv
-                answer(cnt, 0) = ( +jacobian(1, 1) * tmp1[0] - jacobian(0, 1) * tmp1[1] ) / Jacob; // dN/dx
-                answer(cnt, 1) = ( -jacobian(1, 0) * tmp1[0] + jacobian(0, 0) * tmp1[1] ) / Jacob; // dN/dy
-                cnt++;
-            }
-        }
-    } else if ( nsd == 3 ) {
-        FloatArray tmp1(nsd), tmp2(nsd);
-        FloatArray temp1(nsd), temp2(nsd), temp3(nsd);
-
-        int uind = span[0] - degree [ 0 ];
-        int vind = span[1] - degree [ 1 ];
-        int tind = span[2] - degree [ 2 ];
-        int ind = tind * numberOfControlPoints [ 0 ] * numberOfControlPoints [ 1 ] + vind * numberOfControlPoints [ 0 ] + uind + 1;
-        for ( int m = 0; m <= degree [ 2 ]; m++ ) {
-            temp1.zero();
-            temp2.zero();
-            temp3.zero();
-            int indx = ind;
-            for ( int l = 0; l <= degree [ 1 ]; l++ ) {
-                tmp1.zero();
-                tmp2.zero();
-                for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-                    const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-
-                    tmp1[0] += ders [ 0 ](1, k) * vertexCoords[0];                // sum(dNu/du*x)
-                    tmp1[1] += ders [ 0 ](1, k) * vertexCoords[1];                // sum(dNu/du*y)
-                    tmp1[2] += ders [ 0 ](1, k) * vertexCoords[2];                // sum(dNu/du*z)
-
-                    tmp2[0] += ders [ 0 ](0, k) * vertexCoords[0];                // sum(Nu*x)
-                    tmp2[1] += ders [ 0 ](0, k) * vertexCoords[1];                // sum(Nu*y)
-                    tmp2[2] += ders [ 0 ](0, k) * vertexCoords[2];                // sum(Nu*z)
-                }
-
-                ind += numberOfControlPoints [ 0 ];
-
-                temp1[0] += ders [ 1 ](0, l) * tmp1[0];            // sum(Nv*sum(dNu/du*x))
-                temp1[1] += ders [ 1 ](0, l) * tmp1[1];            // sum(Nv*sum(dNu/du*y))
-                temp1[2] += ders [ 1 ](0, l) * tmp1[2];            // sum(Nv*sum(dNu/du*z))
-
-                temp2[0] += ders [ 1 ](1, l) * tmp2[0];            // sum(dNv/dv*sum(Nu*x))
-                temp2[1] += ders [ 1 ](1, l) * tmp2[1];            // sum(dNv/dv*sum(Nu*y))
-                temp2[2] += ders [ 1 ](1, l) * tmp2[2];            // sum(dNv/dv*sum(Nu*z))
-
-                temp3[0] += ders [ 1 ](0, l) * tmp2[0];            // sum(Nv*sum(Nu*x))
-                temp3[1] += ders [ 1 ](0, l) * tmp2[1];            // sum(Nv*sum(Nu*y))
-                temp3[2] += ders [ 1 ](0, l) * tmp2[2];            // sum(Nv*sum(Nu*z))
-            }
-
-            ind = indx + numberOfControlPoints [ 0 ] * numberOfControlPoints [ 1 ];
-
-            jacobian(0, 0) += ders [ 2 ](0, m) * temp1[0]; // dx/du=sum(Nt*sum(Nv*sum(dNu/du*x)))
-            jacobian(0, 1) += ders [ 2 ](0, m) * temp1[1]; // dy/du=sum(Nt*sum(Nv*sum(dNu/du*y)))
-            jacobian(0, 2) += ders [ 2 ](0, m) * temp1[2]; // dz/du=sum(Nt*sum(Nv*sum(dNu/du*z)))
-
-            jacobian(1, 0) += ders [ 2 ](0, m) * temp2[0]; // dx/dv=sum(Nt*sum(dNv/dv*sum(Nu*x)))
-            jacobian(1, 1) += ders [ 2 ](0, m) * temp2[1]; // dy/dv=sum(Nt*sum(dNv/dv*sum(Nu*y)))
-            jacobian(1, 2) += ders [ 2 ](0, m) * temp2[2]; // dz/dv=sum(Nt*sum(dNv/dv*sum(Nu*z)))
-
-            jacobian(2, 0) += ders [ 2 ](1, m) * temp3[0]; // dx/dt=sum(dNt/dt*sum(Nv*sum(Nu*x)))
-            jacobian(2, 1) += ders [ 2 ](1, m) * temp3[1]; // dy/dt=sum(dNt/dt*sum(Nv*sum(Nu*y)))
-            jacobian(2, 2) += ders [ 2 ](1, m) * temp3[2]; // dz/dt=sum(dNt/dt*sum(Nv*sum(Nu*z)))
-        }
-
-        Jacob = jacobian.giveDeterminant();
-
-        if ( fabs(Jacob) < 1.0e-10 ) {
-            OOFEM_ERROR("evaldNdx - zero Jacobian");
-        }
-
-        int cnt = 0;
-        for ( int m = 0; m <= degree [ 2 ]; m++ ) {
-            for ( int l = 0; l <= degree [ 1 ]; l++ ) {
-                for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-                    tmp1[0] = ders [ 0 ](1, k) * ders [ 1 ](0, l) * ders [ 2 ](0, m);       // dN/du=dNu/du*Nv*Nt
-                    tmp1[1] = ders [ 0 ](0, k) * ders [ 1 ](1, l) * ders [ 2 ](0, m);       // dN/dv=Nu*dNv/dv*Nt
-                    tmp1[2] = ders [ 0 ](0, k) * ders [ 1 ](0, l) * ders [ 2 ](1, m);       // dN/dt=Nu*Nv*dNt/dt
-                    answer(cnt, 0) = ( ( jacobian(1, 1) * jacobian(2, 2) - jacobian(1, 2) * jacobian(2, 1) ) * tmp1[0] +
-                                      ( jacobian(0, 2) * jacobian(2, 1) - jacobian(0, 1) * jacobian(2, 2) ) * tmp1[1] +
-                                      ( jacobian(0, 1) * jacobian(1, 2) - jacobian(0, 2) * jacobian(1, 1) ) * tmp1[2] ) / Jacob;  // dN/dx
-                    answer(cnt, 1) = ( ( jacobian(1, 2) * jacobian(2, 0) - jacobian(1, 0) * jacobian(2, 2) ) * tmp1[0] +
-                                      ( jacobian(0, 0) * jacobian(2, 2) - jacobian(0, 2) * jacobian(2, 0) ) * tmp1[1] +
-                                      ( jacobian(0, 2) * jacobian(1, 0) - jacobian(0, 0) * jacobian(1, 2) ) * tmp1[2] ) / Jacob;  // dN/dy
-                    answer(cnt, 2) = ( ( jacobian(1, 0) * jacobian(2, 1) - jacobian(1, 1) * jacobian(2, 0) ) * tmp1[0] +
-                                      ( jacobian(0, 1) * jacobian(2, 0) - jacobian(0, 0) * jacobian(2, 1) ) * tmp1[1] +
-                                      ( jacobian(0, 0) * jacobian(1, 1) - jacobian(0, 1) * jacobian(1, 0) ) * tmp1[2] ) / Jacob;  // dN/dz
-                    cnt++;
-                }
-            }
-        }
-    } else {
-        OOFEM_ERROR("evaldNdx not implemented for nsd = %d", nsd);
-    }
-
-    return Jacob;
+    return span;
 }
 
 
-void BSplineInterpolation :: local2global(FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const
+void BSplineInterpolation::evalBasis( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer,
+    IntArray &cps ) const
 {
-    /* Based on SurfacePoint A3.5 implementation*/
-    const FEIIGAElementGeometryWrapper &gw = static_cast< const FEIIGAElementGeometryWrapper& >(cellgeo);
-    IntArray span(nsd);
-    std :: vector< FloatArray > N(nsd);
+    if ( nder < 0 || nder > 2 ) {
+        OOFEM_ERROR( "parametric derivatives of order %d are not available (0, 1 or 2)", nder );
+    }
+    if ( nsd < 1 || nsd > 3 ) {
+        OOFEM_ERROR( "not implemented for nsd = %d", nsd );
+    }
+    IntArray span = this->giveSpans( lcoords, cellgeo );
+    this->giveKnotSpanBasisFuncMask( span, cps );
 
+    // derivatives of the 1D functions of each direction: ders[i](r, k) is the r-th derivative of the function k of the
+    // knot span; dersBasisFuns gives them up to the degree, the higher ones vanish on the span
+    std::array<FloatMatrix, 3> ders;
+    std::array<int, 3> p = { 0, 0, 0 };
+    for ( int i = 0; i < nsd; i++ ) {
+        p[i] = degree[i];
+        this->dersBasisFuns( std::min( nder, degree[i] ), lcoords[i], span[i], degree[i], knotVector[i], ders[i] );
+    }
+    auto der = [&ders]( int i, int r, int k ) { return r < ders[i].giveNumberOfRows() ? ders[i]( r, k ) : 0.; };
 
-    if ( gw.knotSpan ) {
-        span = * gw.knotSpan;
-    } else {
-        for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
+    // derivative orders in (u, v, w) of the columns N | N_,a | N_,ab, the pairs (a, b) in the Voigt order
+    static const int order1[3][3]  = { { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 } };
+    static const int order2[6][3]  = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 2, 0, 0 }, { 0, 2, 0 }, { 1, 1, 0 } };
+    static const int order3[10][3] = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 2, 0, 0 }, { 0, 2, 0 }, { 0, 0, 2 },
+        { 0, 1, 1 }, { 1, 0, 1 }, { 1, 1, 0 } };
+    const int( *orders )[3] = nsd == 1 ? order1 : nsd == 2 ? order2 : order3;
+    const int nsecond      = nsd * ( nsd + 1 ) / 2, ncol = 1 + nsd + nsecond;
+    const int nused        = nder == 0 ? 1 : nder == 1 ? 1 + nsd : ncol; // the columns up to the order nder
+
+    // tensor products N_k(u) N_l(v) N_m(w), u index fastest (the order of giveKnotSpanBasisFuncMask)
+    answer.resize( cps.giveSize(), nused );
+    int row = 0;
+    for ( int m = 0; m <= p[2]; m++ ) {
+        for ( int l = 0; l <= p[1]; l++ ) {
+            for ( int k = 0; k <= p[0]; k++ ) {
+                for ( int c = 0; c < nused; c++ ) {
+                    double value = der( 0, orders[c][0], k );
+                    if ( nsd >= 2 ) {
+                        value *= der( 1, orders[c][1], l );
+                    }
+                    if ( nsd >= 3 ) {
+                        value *= der( 2, orders[c][2], m );
+                    }
+                    answer( row, c ) = value;
+                }
+                row++;
+            }
         }
     }
+}
 
-    for ( int i = 0; i < nsd; i++ ) {
-        this->basisFuns(N [ i ], span[i], lcoords[i], degree [ i ], knotVector [ i ]);
+
+void BSplineInterpolation::evalRationalBasis( FloatMatrix &basis, const IntArray &cps, const FloatArray &weights, int nsd, int nder )
+{
+    // W = sum w N and its derivatives (W > 0: positive weights, B-splines >= 0 summing to 1), and the rational
+    // functions R = w N / W with their derivatives from R W = w N
+    const int nrow = basis.giveNumberOfRows(), ncol = basis.giveNumberOfColumns(), nsecond = nsd * ( nsd + 1 ) / 2;
+    double W[10] = { 0., 0., 0., 0., 0., 0., 0., 0., 0., 0. };
+    for ( int a = 0; a < nrow; a++ ) {
+        double w = weights.at( cps[a] );
+        for ( int c = 0; c < ncol; c++ ) {
+            W[c] += w * basis( a, c );
+        }
     }
+    // the parametric directions (i, j) of the second derivative columns 1 + nsd + c
+    static const int pa1[1] = { 0 }, pb1[1] = { 0 };
+    static const int pa2[3] = { 0, 1, 0 }, pb2[3] = { 0, 1, 1 };
+    static const int pa3[6] = { 0, 1, 2, 1, 0, 0 }, pb3[6] = { 0, 1, 2, 2, 2, 1 };
+    const int *pa = nsd == 1 ? pa1 : nsd == 2 ? pa2 : pa3, *pb = nsd == 1 ? pb1 : nsd == 2 ? pb2 : pb3;
+    for ( int a = 0; a < nrow; a++ ) {
+        double w     = weights.at( cps[a] );
+        double R     = w * basis( a, 0 ) / W[0];
+        double Ra[3] = { 0., 0., 0. };
+        if ( nder >= 1 ) {
+            for ( int i = 0; i < nsd; i++ ) {
+                Ra[i] = ( w * basis( a, 1 + i ) - R * W[1 + i] ) / W[0];
+            }
+        }
+        if ( nder >= 2 ) {
+            for ( int c = 0; c < nsecond; c++ ) {
+                int col = 1 + nsd + c, i = pa[c], j = pb[c];
+                basis( a, col ) = ( w * basis( a, col ) - Ra[i] * W[1 + j] - Ra[j] * W[1 + i] - R * W[col] ) / W[0];
+            }
+        }
+        basis( a, 0 ) = R;
+        for ( int i = 0; nder >= 1 && i < nsd; i++ ) {
+            basis( a, 1 + i ) = Ra[i];
+        }
+    }
+}
 
-    answer.resize(nsd);
+
+void BSplineInterpolation::evalPosition( FloatArray &answer, int ncoords, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    FloatMatrix basis;
+    IntArray cps;
+    this->evalBasis( 0, lcoords, cellgeo, basis, cps );
+    answer.resize( ncoords );
     answer.zero();
-
-    if ( nsd == 1 ) {
-        int uind = span[0] - degree [ 0 ];
-        int ind = uind + 1;
-        for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-            const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-            answer[0] += N [ 0 ][k] * vertexCoords[0];
+    for ( int a = 0; a < cps.giveSize(); a++ ) {
+        const auto &X = cellgeo.giveVertexCoordinates( cps[a] );
+        if ( X.giveSize() < ncoords ) {
+            OOFEM_ERROR( "control point %d has %d coordinates, %d are needed", cps[a], X.giveSize(), ncoords );
         }
-    } else if ( nsd == 2 ) {
-        FloatArray tmp(nsd);
-
-        int uind = span[0] - degree [ 0 ];
-        int vind = span[1] - degree [ 1 ];
-        int ind = vind * numberOfControlPoints [ 0 ] + uind + 1;
-        for ( int l = 0; l <= degree [ 1 ]; l++ ) {
-            tmp.zero();
-            for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-                const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-
-                tmp[0] += N [ 0 ][k] * vertexCoords[0];
-                tmp[1] += N [ 0 ][k] * vertexCoords[1];
-            }
-
-            ind += numberOfControlPoints [ 0 ];
-
-            answer[0] += N [ 1 ][l] * tmp[0];
-            answer[1] += N [ 1 ][l] * tmp[1];
+        for ( int m = 0; m < ncoords; m++ ) {
+            answer[m] += basis( a, 0 ) * X[m];
         }
-    } else if ( nsd == 3 ) {
-        FloatArray tmp(nsd), temp(nsd);
-
-        int uind = span[0] - degree [ 0 ];
-        int vind = span[1] - degree [ 1 ];
-        int tind = span[2] - degree [ 2 ];
-        int ind = tind * numberOfControlPoints [ 0 ] * numberOfControlPoints [ 1 ] + vind * numberOfControlPoints [ 0 ] + uind + 1;
-        for ( int m = 0; m <= degree [ 2 ]; m++ ) {
-            temp.zero();
-            int indx = ind;
-            for ( int l = 0; l <= degree [ 1 ]; l++ ) {
-                tmp.zero();
-                for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-                    const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-                    tmp.add(N [ 0 ][k], vertexCoords);
-                }
-
-                ind += numberOfControlPoints [ 0 ];
-
-                temp.add(N [ 1 ][l], tmp);
-            }
-
-            ind = indx + numberOfControlPoints [ 0 ] * numberOfControlPoints [ 1 ];
-
-            answer.add(N [ 2 ][m], temp);
-        }
-    } else {
-        OOFEM_ERROR("local2global not implemented for nsd = %d", nsd);
     }
 }
 
 
-void BSplineInterpolation :: giveJacobianMatrixAt(FloatMatrix &jacobian, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const
+void BSplineInterpolation::evalN( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    const FEIIGAElementGeometryWrapper &gw = static_cast< const FEIIGAElementGeometryWrapper& >(cellgeo);
-    IntArray span(nsd);
-    std :: vector< FloatMatrix > ders(nsd);
-    jacobian.resize(nsd, nsd);
-
-    if ( gw.knotSpan ) {
-        span = * gw.knotSpan;
-    } else {
-        for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
-        }
+    FloatMatrix basis;
+    IntArray cps;
+    this->evalBasis( 0, lcoords, cellgeo, basis, cps );
+    answer.resize( basis.giveNumberOfRows() );
+    for ( int a = 0; a < basis.giveNumberOfRows(); a++ ) {
+        answer[a] = basis( a, 0 );
     }
+}
 
-    for ( int i = 0; i < nsd; i++ ) {
-        this->dersBasisFuns(1, lcoords[i], span[i], degree [ i ], knotVector [ i ], ders [ i ]);
+
+double BSplineInterpolation::evaldNdx( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    FloatMatrix basis, jacobian, inverse;
+    IntArray cps;
+    this->evalBasis( 1, lcoords, cellgeo, basis, cps );
+    evalPatchJacobian( jacobian, nsd, basis, cps, cellgeo );
+    double det = jacobian.giveDeterminant();
+    if ( !std::isfinite( det ) || fabs( det ) < 1.0e-10 ) {
+        OOFEM_ERROR( "evaldNdx - zero or non-finite Jacobian %g", det );
     }
+    inverse.beInverseOf( jacobian );
 
-    jacobian.zero();
-
-    if ( nsd == 1 ) {
-        int uind = span[0] - degree [ 0 ];
-        int ind = uind + 1;
-        for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-            const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-            jacobian(0, 0) += ders [ 0 ](1, k) * vertexCoords[0];       // dx/du=sum(dNu/du*x)
-        }
-    } else if ( nsd == 2 ) {
-        FloatArray tmp1(nsd), tmp2(nsd);
-
-        int uind = span[0] - degree [ 0 ];
-        int vind = span[1] - degree [ 1 ];
-        int ind = vind * numberOfControlPoints [ 0 ] + uind + 1;
-        for ( int l = 0; l <= degree [ 1 ]; l++ ) {
-            tmp1.zero();
-            tmp2.zero();
-            for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-                const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-
-                tmp1[0] += ders [ 0 ](1, k) * vertexCoords[0]; // sum(dNu/du*x)
-                tmp1[1] += ders [ 0 ](1, k) * vertexCoords[1]; // sum(dNu/du*y)
-
-                tmp2[0] += ders [ 0 ](0, k) * vertexCoords[0]; // sum(Nu*x)
-                tmp2[1] += ders [ 0 ](0, k) * vertexCoords[1]; // sum(Nu*y)
+    // N_,a = J_am N_,m with J_am = X_m,a, hence grad N = J^-1 (N_,a)
+    answer.resize( basis.giveNumberOfRows(), nsd );
+    for ( int A = 0; A < basis.giveNumberOfRows(); A++ ) {
+        for ( int m = 0; m < nsd; m++ ) {
+            double s = 0.;
+            for ( int a = 0; a < nsd; a++ ) {
+                s += inverse( m, a ) * basis( A, 1 + a );
             }
-
-            ind += numberOfControlPoints [ 0 ];
-
-            jacobian(0, 0) += ders [ 1 ](0, l) * tmp1[0]; // dx/du=sum(Nv*sum(dNu/du*x))
-            jacobian(0, 1) += ders [ 1 ](0, l) * tmp1[1]; // dy/du=sum(Nv*sum(dNu/du*y))
-
-            jacobian(1, 0) += ders [ 1 ](1, l) * tmp2[0]; // dx/dv=sum(dNv/dv*sum(Nu*x))
-            jacobian(1, 1) += ders [ 1 ](1, l) * tmp2[1]; // dy/dv=sum(dNv/dv*sum(Nu*y))
+            answer( A, m ) = s;
         }
-    } else if ( nsd == 3 ) {
-        FloatArray tmp1(nsd), tmp2(nsd);
-        FloatArray temp1(nsd), temp2(nsd), temp3(nsd);
-
-        int uind = span[0] - degree [ 0 ];
-        int vind = span[1] - degree [ 1 ];
-        int tind = span[2] - degree [ 2 ];
-        int ind = tind * numberOfControlPoints [ 0 ] * numberOfControlPoints [ 1 ] + vind * numberOfControlPoints [ 0 ] + uind + 1;
-        for ( int m = 0; m <= degree [ 2 ]; m++ ) {
-            temp1.zero();
-            temp2.zero();
-            temp3.zero();
-            int indx = ind;
-            for ( int l = 0; l <= degree [ 1 ]; l++ ) {
-                tmp1.zero();
-                tmp2.zero();
-                for ( int k = 0; k <= degree [ 0 ]; k++ ) {
-                    const auto &vertexCoords = cellgeo.giveVertexCoordinates(ind + k);
-
-                    tmp1.add(ders [ 0 ](1, k), vertexCoords); // sum(dNu/du*x)
-                    tmp2.add(ders [ 0 ](0, k), vertexCoords); // sum(Nu*x)
-                }
-
-                ind += numberOfControlPoints [ 0 ];
-
-                temp1.add(ders [ 1 ](0, l), tmp1); // sum(Nv*sum(dNu/du*x)
-                temp2.add(ders [ 1 ](1, l), tmp2); // sum(dNv/dv*sum(Nu*x)
-                temp3.add(ders [ 1 ](0, l), tmp2); // sum(Nv*sum(Nu*x)
-            }
-
-            ind = indx + numberOfControlPoints [ 0 ] * numberOfControlPoints [ 1 ];
-
-            jacobian(0, 0) += ders [ 2 ](0, m) * temp1[0]; // dx/du=sum(Nt*sum(Nv*sum(dNu/du*x)))
-            jacobian(0, 1) += ders [ 2 ](0, m) * temp1[1]; // dy/du=sum(Nt*sum(Nv*sum(dNu/du*y)))
-            jacobian(0, 2) += ders [ 2 ](0, m) * temp1[2]; // dz/du=sum(Nt*sum(Nv*sum(dNu/du*z)))
-
-            jacobian(1, 0) += ders [ 2 ](0, m) * temp2[0]; // dx/dv=sum(Nt*sum(dNv/dv*sum(Nu*x)))
-            jacobian(1, 1) += ders [ 2 ](0, m) * temp2[1]; // dy/dv=sum(Nt*sum(dNv/dv*sum(Nu*y)))
-            jacobian(1, 2) += ders [ 2 ](0, m) * temp2[2]; // dz/dv=sum(Nt*sum(dNv/dv*sum(Nu*z)))
-
-            jacobian(2, 0) += ders [ 2 ](1, m) * temp3[0]; // dx/dt=sum(dNt/dt*sum(Nv*sum(Nu*x)))
-            jacobian(2, 1) += ders [ 2 ](1, m) * temp3[1]; // dy/dt=sum(dNt/dt*sum(Nv*sum(Nu*y)))
-            jacobian(2, 2) += ders [ 2 ](1, m) * temp3[2]; // dz/dt=sum(dNt/dt*sum(Nv*sum(Nu*z)))
-        }
-    } else {
-        OOFEM_ERROR("giveTransformationJacobian not implemented for nsd = %d", nsd);
     }
+    return det;
+}
+
+
+void BSplineInterpolation::local2global( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    this->evalPosition( answer, nsd, lcoords, cellgeo );
+}
+
+
+void BSplineInterpolation::giveJacobianMatrixAt( FloatMatrix &jacobian, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    FloatMatrix basis;
+    IntArray cps;
+    this->evalBasis( 1, lcoords, cellgeo, basis, cps );
+    evalPatchJacobian( jacobian, nsd, basis, cps, cellgeo );
 }
 
 
@@ -667,9 +464,19 @@ void BSplineInterpolation :: dersBasisFuns(int n, double u, int span, int p, con
     //
     // Based on Algorithm A2.3 (p. 72)
     //
-    FloatArray left(p + 1);
-    FloatArray right(p + 1);
-    FloatMatrix ndu(p + 1, p + 1);
+    // The work arrays left, right (p+1), a (2 x (p+1)) and ndu ((p+1) x (p+1)) are on the stack up to the degree 7,
+    // otherwise on the heap, zero initialized: the function runs several times at every integration point.
+    constexpr int stackDegree = 7;
+    double stackWork[ ( stackDegree + 1 ) * ( stackDegree + 5 ) ] = {};
+    std :: vector< double > heapWork;
+    double *work = stackWork;
+    if ( p > stackDegree ) {
+        heapWork.assign( ( p + 1 ) * ( p + 5 ), 0. );
+        work = heapWork.data();
+    }
+    double *left = work, *right = work + ( p + 1 ), *aWork = work + 2 * ( p + 1 ), *nduWork = work + 4 * ( p + 1 );
+    auto ndu = [nduWork, p]( int i, int j ) -> double & { return nduWork[i * ( p + 1 ) + j]; };
+    auto a   = [aWork, p]( int i, int j ) -> double & { return aWork[i * ( p + 1 ) + j]; };
 
     ders.resize(n + 1, p + 1);
 
@@ -681,11 +488,11 @@ void BSplineInterpolation :: dersBasisFuns(int n, double u, int span, int p, con
 
         for ( int r = 0; r < j; r++ ) {
             // Lower triangle
-            ndu(j, r) = right(r + 1) + left(j - r);
+            ndu(j, r) = right[r + 1] + left[j - r];
             double temp = ndu(r, j - 1) / ndu(j, r);
             // Upper triangle
-            ndu(r, j) = saved + right(r + 1) * temp;
-            saved = left(j - r) * temp;
+            ndu(r, j) = saved + right[r + 1] * temp;
+            saved = left[j - r] * temp;
         }
 
         ndu(j, j) = saved;
@@ -694,9 +501,11 @@ void BSplineInterpolation :: dersBasisFuns(int n, double u, int span, int p, con
     for ( int j = 0; j <= p; j++ ) {
         ders(0, j) = ndu(j, p);
     }
+    if ( n == 0 ) {
+        return; // only the functions (evalBasis for evalN and local2global)
+    }
 
     // Compute the derivatives
-    FloatMatrix a(2, p + 1);
     for ( int r = 0; r <= p; r++ ) {
         int s1, s2;
         s1 = 0;
@@ -789,99 +598,16 @@ int BSplineInterpolation :: findSpan(int n, int p, double u, const FloatArray &U
     return mid;
 }
 
-void BSplineInterpolation::evalSecondDerivatives( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
-{
-    if ( nsd != 2 && nsd != 3 ) {
-        OOFEM_ERROR( "evalSecondDerivatives not implemented for nsd = %d", nsd );
-    }
-
-    const FEIIGAElementGeometryWrapper &gw = static_cast<const FEIIGAElementGeometryWrapper &>( cellgeo );
-    IntArray span( nsd );
-    std ::vector<FloatMatrix> ders( nsd ); // vector of derivatives of basis functions in each parametric direction
-
-    if ( gw.knotSpan ) {
-        span = *gw.knotSpan;
-    } else {
-        for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan( numberOfControlPoints[i] - 1, degree[i], lcoords[i], knotVector[i] );
-        }
-    }
-
-    int count = giveNumberOfKnotSpanBasisFunctions( span ); // for number of rows in answer matrix
-    
-    // compute second derivatives of basis functions in each parametric direction
-    for ( int i = 0; i < nsd; i++ ) {
-        this->dersBasisFuns( 2, lcoords[i], span[i], degree[i], knotVector[i], ders[i] );
-    }
-
-    if ( nsd == 3 ) {
-        // N(u, v, w) = N_k(u) N_l(v) N_m(w); rows with the u index fastest, then v, then w (the knot span mask)
-        answer.resize( count, 10 ); // N, N_,u, N_,v, N_,w, N_,uu, N_,vv, N_,ww, N_,vw, N_,uw, N_,uv
-        int row = 0;
-        for ( int m = 0; m <= degree[2]; m++ ) {
-            for ( int l = 0; l <= degree[1]; l++ ) {
-                for ( int k = 0; k <= degree[0]; k++ ) {
-                    const double u0 = ders[0]( 0, k ), u1 = ders[0]( 1, k ), u2 = ders[0]( 2, k );
-                    const double v0 = ders[1]( 0, l ), v1 = ders[1]( 1, l ), v2 = ders[1]( 2, l );
-                    const double w0 = ders[2]( 0, m ), w1 = ders[2]( 1, m ), w2 = ders[2]( 2, m );
-                    answer( row, 0 ) = u0 * v0 * w0;
-                    answer( row, 1 ) = u1 * v0 * w0;
-                    answer( row, 2 ) = u0 * v1 * w0;
-                    answer( row, 3 ) = u0 * v0 * w1;
-                    answer( row, 4 ) = u2 * v0 * w0;
-                    answer( row, 5 ) = u0 * v2 * w0;
-                    answer( row, 6 ) = u0 * v0 * w2;
-                    answer( row, 7 ) = u0 * v1 * w1;
-                    answer( row, 8 ) = u1 * v0 * w1;
-                    answer( row, 9 ) = u1 * v1 * w0;
-                    row++;
-                }
-            }
-        }
-        return;
-    }
-
-    answer.resize( count, 6 ); // 6 columns for all derivatives, 1 - N, 2 - dN/du, 3 - dN/dv, 4 - d2N/du2, 5 - d2N/dv2,6 - d2N/dudv
-
-    // tensor product N(u, v) = N_k(u) N_l(v): every derivative is a product of the 1D ones (row r of ders[i]
-    // holds the r-th derivatives), rows of answer with the u index fastest
-    int cnt = 0;
-    for ( int l = 0; l <= degree[1]; l++ ) {
-        for ( int k = 0; k <= degree[0]; k++ ) {
-            // N
-            answer( cnt, 0 ) = ders[0]( 0, k ) * ders[1]( 0, l ); // N
-            // 1st derivatives
-            answer( cnt, 1 ) = ders[0]( 1, k ) * ders[1]( 0, l ); // dN/du
-            answer( cnt, 2 ) = ders[0]( 0, k ) * ders[1]( 1, l ); // dN/dv
-            // 2nd derivatives
-            answer( cnt, 3 ) = ders[0]( 2, k ) * ders[1]( 0, l ); // d2N/duu = d2Nu/duu*Nv
-            answer( cnt, 4 ) = ders[0]( 0, k ) * ders[1]( 2, l ); // d2N/dvv = Nu*d2Nv/dvv
-            answer( cnt, 5 ) = ders[0]( 1, k ) * ders[1]( 1, l ); // d2N/duv = dNu/du*dNv/dv
-            cnt++;
-        }
-    }
-}
-
 
 void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
     if ( nsd != 2 && nsd != 3 ) {
         OOFEM_ERROR( "second derivatives with respect to the coordinates are implemented for nsd = 2 and 3, not %d", nsd );
     }
-    // parametric derivatives N, N_,a, N_,ab of the knot span (rational for NURBS), rows in the mask order
+    // parametric derivatives N, N_,a, N_,ab of the knot span (rational for NURBS) and their control points
     FloatMatrix ders;
-    this->evalSecondDerivatives( ders, lcoords, cellgeo );
-
-    const FEIIGAElementGeometryWrapper &gw = static_cast<const FEIIGAElementGeometryWrapper &>( cellgeo );
-    IntArray span( nsd ), mask;
-    if ( gw.knotSpan ) {
-        span = *gw.knotSpan;
-    } else {
-        for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan( numberOfControlPoints[i] - 1, degree[i], lcoords[i], knotVector[i] );
-        }
-    }
-    this->giveKnotSpanBasisFuncMask( span, mask );
+    IntArray cps;
+    this->evalBasis( 2, lcoords, cellgeo, ders, cps );
 
     // pairs (a, b) of the parametric second derivative columns 1 + nsd, ... and the same Voigt order of the
     // answer: nsd = 2 uu, vv, uv (xx, yy, xy), nsd = 3 uu, vv, ww, vw, uw, uv (xx, yy, zz, yz, xz, xy)
@@ -896,7 +622,7 @@ void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lc
     J.zero();
     Xbc.zero();
     for ( int a = 0; a < nno; a++ ) {
-        const auto &X = cellgeo.giveVertexCoordinates( mask.at( a + 1 ) );
+        const auto &X = cellgeo.giveVertexCoordinates( cps[a] );
         for ( int m = 0; m < nsd; m++ ) {
             for ( int b = 0; b < nsd; b++ ) {
                 J( m, b ) += X[m] * ders( a, 1 + b );
@@ -906,7 +632,9 @@ void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lc
             }
         }
     }
-    Jinv.beInverseOf( J );
+    if ( !Jinv.beInverseOf( J ) ) {
+        OOFEM_ERROR( "degenerate parametrization: det J = %g (coinciding control points?)", J.giveDeterminant() );
+    }
 
     answer.resize( nno, nsecond );
     for ( int a = 0; a < nno; a++ ) {
@@ -964,40 +692,30 @@ void BSpline2dLineInterpolation::initializeFrom( InputRecord &ir )
 }
 
 
-int BSpline2dLineInterpolation::giveSpan( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
-{
-    const FEIIGAElementGeometryWrapper &gw = static_cast<const FEIIGAElementGeometryWrapper &>( cellgeo );
-    if ( gw.knotSpan ) {
-        return gw.knotSpan->at( 1 );
-    }
-    return this->findSpan( numberOfControlPoints[0] - 1, degree[0], lcoords[0], knotVector[0] );
-}
-
-
-void BSpline2dLineInterpolation::evalTangent( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &ders,
+void BSpline2dLineInterpolation::evalTangent( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &basis,
     std::array<double, 2> &a, std::array<double, 2> &b ) const
 {
-    int span = this->giveSpan( lcoords, cellgeo );
-    this->dersBasisFuns( nder, lcoords[0], span, degree[0], knotVector[0], ders );
+    IntArray cps;
+    this->evalBasis( nder, lcoords, cellgeo, basis, cps );
 
     // X_,xi and X_,xixi summed over the p+1 control points of the span
     a = { 0., 0. };
     b = { 0., 0. };
-    int ind = span - degree[0] + 1; // one based number of the first control point of the span (functions span-p .. span)
-    for ( int k = 0; k <= degree[0]; k++ ) {
-        const auto &vertexCoords = cellgeo.giveVertexCoordinates( ind + k );
-        a[0] += ders( 1, k ) * vertexCoords[0];
-        a[1] += ders( 1, k ) * vertexCoords[1];
+    for ( int k = 0; k < cps.giveSize(); k++ ) {
+        const auto &vertexCoords = cellgeo.giveVertexCoordinates( cps[k] );
+        a[0] += basis( k, 1 ) * vertexCoords[0];
+        a[1] += basis( k, 1 ) * vertexCoords[1];
         if ( nder >= 2 ) {
-            b[0] += ders( 2, k ) * vertexCoords[0];
-            b[1] += ders( 2, k ) * vertexCoords[1];
+            b[0] += basis( k, 2 ) * vertexCoords[0];
+            b[1] += basis( k, 2 ) * vertexCoords[1];
         }
     }
 
     // |X_,xi|^2 and its inverse enter the formulas: a normal double keeps both finite and positive
     double g = a[0] * a[0] + a[1] * a[1];
     if ( !std::isnormal( g ) ) {
-        OOFEM_ERROR( "degenerate curve at xi = %g (knot span %d): |X,xi|^2 = %g (coinciding control points?)", lcoords[0], span, g );
+        OOFEM_ERROR( "degenerate curve at xi = %g (knot span %d): |X,xi|^2 = %g (coinciding control points?)", lcoords[0],
+            this->giveSpans( lcoords, cellgeo )[0], g );
     }
 }
 
@@ -1007,24 +725,24 @@ void BSpline2dLineInterpolation::evalDerivatives( int maxOrder, FloatMatrix &ans
     if ( maxOrder < 0 ) {
         OOFEM_ERROR( "negative derivative order %d", maxOrder );
     }
-    this->dersBasisFuns( maxOrder, lcoords[0], this->giveSpan( lcoords, cellgeo ), degree[0], knotVector[0], answer );
+    this->dersBasisFuns( maxOrder, lcoords[0], this->giveSpans( lcoords, cellgeo )[0], degree[0], knotVector[0], answer );
 }
 
 
 double BSpline2dLineInterpolation::evaldNdx( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    FloatMatrix ders;
+    FloatMatrix basis;
     std::array<double, 2> a, b;
-    this->evalTangent( 1, lcoords, cellgeo, ders, a, b );
+    this->evalTangent( 1, lcoords, cellgeo, basis, a, b );
 
     // inverse (contravariant) metric coefficient g^11 = 1 / |X_,xi|^2
     double gInv = 1. / ( a[0] * a[0] + a[1] * a[1] );
 
     // surface gradient dN_k/dX = N_k' g^11 X_,xi
-    answer.resize( degree[0] + 1, 2 );
-    for ( int k = 0; k <= degree[0]; k++ ) {
+    answer.resize( basis.giveNumberOfRows(), 2 );
+    for ( int k = 0; k < basis.giveNumberOfRows(); k++ ) {
         for ( int l = 0; l < 2; l++ ) {
-            answer( k, l ) = a[l] * ders( 1, k ) * gInv;
+            answer( k, l ) = a[l] * basis( k, 1 ) * gInv;
         }
     }
 
@@ -1034,9 +752,9 @@ double BSpline2dLineInterpolation::evaldNdx( FloatMatrix &answer, const FloatArr
 
 void BSpline2dLineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    FloatMatrix ders;
+    FloatMatrix basis;
     std::array<double, 2> a, b;
-    this->evalTangent( 2, lcoords, cellgeo, ders, a, b );
+    this->evalTangent( 2, lcoords, cellgeo, basis, a, b );
 
     // (x_,xi^2, y_,xi^2, x_,xi y_,xi), i.e. |X_,xi|^2 t x t in the order xx, yy, xy
     double dXprod[3] = { a[0] * a[0], a[1] * a[1], a[1] * a[0] };
@@ -1048,10 +766,10 @@ void BSpline2dLineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArr
     double Gamma = gInv * ( a[0] * b[0] + a[1] * b[1] );
 
     // d2N_k/dX2 = d2N_k/ds2 t x t (xx, yy, xy) with t x t = g^11 X_,xi x X_,xi, hence g^11 twice
-    answer.resize( degree[0] + 1, 3 );
-    for ( int k = 0; k <= degree[0]; k++ ) {
+    answer.resize( basis.giveNumberOfRows(), 3 );
+    for ( int k = 0; k < basis.giveNumberOfRows(); k++ ) {
         for ( int l = 0; l < 3; l++ ) {
-            answer( k, l ) = dXprod[l] * ( ders( 2, k ) - ders( 1, k ) * Gamma ) * gInv * gInv;
+            answer( k, l ) = dXprod[l] * ( basis( k, 2 ) - basis( k, 1 ) * Gamma ) * gInv * gInv;
         }
     }
 }
@@ -1059,9 +777,9 @@ void BSpline2dLineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArr
 
 void BSpline2dLineInterpolation::giveJacobianMatrixAt( FloatMatrix &jacobian, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    FloatMatrix ders;
+    FloatMatrix basis;
     std::array<double, 2> a, b;
-    this->evalTangent( 1, lcoords, cellgeo, ders, a, b );
+    this->evalTangent( 1, lcoords, cellgeo, basis, a, b );
 
     jacobian.resize( 1, 1 );
     jacobian.at( 1, 1 ) = sqrt( a[0] * a[0] + a[1] * a[1] );
@@ -1070,9 +788,9 @@ void BSpline2dLineInterpolation::giveJacobianMatrixAt( FloatMatrix &jacobian, co
 
 double BSpline2dLineInterpolation::evalCurveNormal( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    FloatMatrix ders;
+    FloatMatrix basis;
     std::array<double, 2> a, b;
-    this->evalTangent( 1, lcoords, cellgeo, ders, a, b );
+    this->evalTangent( 1, lcoords, cellgeo, basis, a, b );
 
     // the tangent rotated clockwise in the xy plane
     answer = FloatArray{ a[1], -a[0] };
@@ -1090,18 +808,7 @@ double BSpline2dLineInterpolation::boundaryEvalNormal( FloatArray &answer, int b
 
 void BSpline2dLineInterpolation::local2global( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    int span = this->giveSpan( lcoords, cellgeo );
-    FloatArray N;
-    this->basisFuns( N, span, lcoords[0], degree[0], knotVector[0] );
-
-    answer.resize( 2 );
-    answer.zero();
-    int ind = span - degree[0] + 1;
-    for ( int k = 0; k <= degree[0]; k++ ) {
-        const auto &vertexCoords = cellgeo.giveVertexCoordinates( ind + k );
-        answer[0] += N[k] * vertexCoords[0];
-        answer[1] += N[k] * vertexCoords[1];
-    }
+    this->evalPosition( answer, 2, lcoords, cellgeo );
 }
 
 ///////////////////////
@@ -1122,54 +829,6 @@ void BSpline3dSurfaceInterpolation::initializeFrom( InputRecord &ir )
     BSplineInterpolation::initializeFrom( ir );
     if ( this->degree[0] < 1 || this->degree[1] < 1 ) {
         throw ValueInputException( ir, _IFT_BSplineInterpolation_degree, "a surface needs degree >= 1 in both directions" );
-    }
-}
-
-
-std::array<int, 2> BSpline3dSurfaceInterpolation::giveSpans( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
-{
-    const FEIIGAElementGeometryWrapper &gw = static_cast<const FEIIGAElementGeometryWrapper &>( cellgeo );
-    if ( gw.knotSpan ) {
-        return { gw.knotSpan->at( 1 ), gw.knotSpan->at( 2 ) };
-    }
-    return { this->findSpan( numberOfControlPoints[0] - 1, degree[0], lcoords[0], knotVector[0] ),
-        this->findSpan( numberOfControlPoints[1] - 1, degree[1], lcoords[1], knotVector[1] ) };
-}
-
-
-void BSpline3dSurfaceInterpolation::evalBasis( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer,
-    IntArray &cps ) const
-{
-    auto span = this->giveSpans( lcoords, cellgeo );
-    FloatMatrix dersU, dersV;
-    this->dersBasisFuns( nder, lcoords[0], span[0], degree[0], knotVector[0], dersU );
-    this->dersBasisFuns( nder, lcoords[1], span[1], degree[1], knotVector[1], dersV );
-
-    // tensor products N_k(xi) N_l(eta), u index fastest; row r of dersU, dersV holds the r-th derivatives
-    int count = ( degree[0] + 1 ) * ( degree[1] + 1 );
-    answer.resize( count, 6 );
-    answer.zero();
-    cps.resize( count );
-    // one based number of the first control point of the span: row span[1] - q, column span[0] - p of the
-    // control net; ind moves to the next row after each l
-    int ind = ( span[1] - degree[1] ) * numberOfControlPoints[0] + span[0] - degree[0] + 1;
-    int cnt = 0;
-    for ( int l = 0; l <= degree[1]; l++ ) {
-        for ( int k = 0; k <= degree[0]; k++ ) {
-            cps[cnt]          = ind + k;
-            answer( cnt, 0 ) = dersU( 0, k ) * dersV( 0, l );
-            if ( nder >= 1 ) {
-                answer( cnt, 1 ) = dersU( 1, k ) * dersV( 0, l );
-                answer( cnt, 2 ) = dersU( 0, k ) * dersV( 1, l );
-            }
-            if ( nder >= 2 ) {
-                answer( cnt, 3 ) = dersU( 2, k ) * dersV( 0, l );
-                answer( cnt, 4 ) = dersU( 0, k ) * dersV( 2, l );
-                answer( cnt, 5 ) = dersU( 1, k ) * dersV( 1, l );
-            }
-            cnt++;
-        }
-        ind += numberOfControlPoints[0];
     }
 }
 
@@ -1303,23 +962,7 @@ double BSpline3dSurfaceInterpolation::evalSurfaceNormal( FloatArray &answer, con
 
 void BSpline3dSurfaceInterpolation::local2global( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
-    auto span = this->giveSpans( lcoords, cellgeo );
-    FloatArray Nu, Nv;
-    this->basisFuns( Nu, span[0], lcoords[0], degree[0], knotVector[0] );
-    this->basisFuns( Nv, span[1], lcoords[1], degree[1], knotVector[1] );
-
-    answer.resize( 3 );
-    answer.zero();
-    int ind = ( span[1] - degree[1] ) * numberOfControlPoints[0] + span[0] - degree[0] + 1;
-    for ( int l = 0; l <= degree[1]; l++ ) {
-        for ( int k = 0; k <= degree[0]; k++ ) {
-            const auto &X = giveControlPointCoordinates( cellgeo, ind + k );
-            for ( int i = 0; i < 3; i++ ) {
-                answer[i] += Nu[k] * Nv[l] * X[i];
-            }
-        }
-        ind += numberOfControlPoints[0];
-    }
+    this->evalPosition( answer, 3, lcoords, cellgeo );
 }
 
 

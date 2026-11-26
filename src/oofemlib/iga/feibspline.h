@@ -56,7 +56,9 @@ class FloatArray;
 class IntArray;
 
 /**
- * Interpolation for B-splines.
+ * Interpolation for B-splines on a patch with nsd parametric directions. All services take the basis functions and their
+ * parametric derivatives from evalBasis, which the NURBS interpolations override with the rational functions
+ * (evalRationalBasis).
  */
 class OOFEM_EXPORT BSplineInterpolation : public FEInterpolation
 {
@@ -202,9 +204,9 @@ public:
      * (nsd = 2) or count x 6 with xx, yy, zz, yz, xz, xy (nsd = 3), without an engineering factor 2.
      * With the tangents A_a = X_,a (the columns of J = dX/dxi), the dual vectors A^a (the rows of J^-1) and
      * grad N = N_,a A^a it is the full Hessian (N_,ab - X_,ab . grad N) A^a x A^b = J^-T C J^-1 with
-     * C_ab = N_,ab - X_,ab . grad N. The parametric derivatives come from evalSecondDerivatives (rational for
-     * NURBSInterpolation). The knot span is taken from the geometry wrapper when given, otherwise found from
-     * lcoords. Degree >= 2 and C^1 continuity are not checked here; the elements require them through
+     * C_ab = N_,ab - X_,ab . grad N. The parametric derivatives come from evalBasis (rational for NURBS). The knot
+     * span is taken from the geometry wrapper when given, otherwise found from lcoords.
+     * Degree >= 2 and C^1 continuity are not checked here; the elements require them through
      * supportsSecondGradient. The curves and surfaces in space override it with their tangential Hessians.
      */
     void evald2Ndx2(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
@@ -219,17 +221,36 @@ public:
 
 protected:
     /**
-     * Nonzero basis functions of the knot span with their first and second derivatives with respect
-     * to the parameters: for nsd = 2 answer is count x 6 with the columns N, N_,u, N_,v, N_,uu, N_,vv, N_,uv,
-     * for nsd = 3 count x 10 with N, N_,u, N_,v, N_,w, N_,uu, N_,vv, N_,ww, N_,vw, N_,uw, N_,uv. The knot span is
-     * taken from the geometry wrapper when given, otherwise found from lcoords.
-     * The control points of the rows are given by giveKnotSpanBasisFuncMask.
-     * NURBSInterpolation overrides it with the rational functions; T-splines stop with an error.
-     * Needs degree >= 2 in all directions (dersBasisFuns gives derivatives only up to the degree). It is not
-     * checked here; the elements require it through supportsSecondGradient before they use the second gradient.
-     * Internal: the elements use the physical derivatives of evald2Ndx2.
+     * Knot spans of lcoords in the parametric directions (zero based): those of the geometry wrapper when given (at an
+     * interior knot they select the one sided derivatives), otherwise found from lcoords.
      */
-    virtual void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;
+    IntArray giveSpans(const FloatArray &lcoords, const FEICellGeometry &cellgeo) const;
+    /**
+     * The nonzero basis functions of the knot span of lcoords and their derivatives with respect to the parameters up
+     * to the order nder (0, 1 or 2). The rows of answer are the functions in the order of giveKnotSpanBasisFuncMask
+     * (u index fastest); cps gets the one based numbers of their control points. The columns are N | N_,a | N_,ab up to
+     * the order nder (1, 1 + nsd or 1 + nsd + nsd (nsd + 1) / 2 columns) with the pairs of parameters in the Voigt order:
+     *     nsd = 1: N, N_,u, N_,uu
+     *     nsd = 2: N, N_,u, N_,v, N_,uu, N_,vv, N_,uv
+     *     nsd = 3: N, N_,u, N_,v, N_,w, N_,uu, N_,vv, N_,ww, N_,vw, N_,uw, N_,uv.
+     * The derivatives above the degree of a direction are zero (they vanish on the knot span). Here the tensor products
+     * of the B-spline functions; NURBSInterpolation and NURBS3dSurfaceInterpolation override it with the rational
+     * functions (evalRationalBasis). All services of the B-spline and NURBS interpolations (patch, curve, surface) take
+     * their basis from here. T-splines override it with an error; their own services use the local knot vectors.
+     */
+    virtual void evalBasis(int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer, IntArray &cps) const;
+    /**
+     * The rational step of the NURBS interpolations, shared by their evalBasis: turns the B-spline basis of evalBasis
+     * (rows the functions of the control points cps, columns N | N_,a | N_,ab up to the order nder, nsd parameters) into
+     * the rational functions R = w N / W with the weights w of the control points, W = sum_B w_B N_B and, from R W = w N,
+     *     R_,a = (w N_,a - R W_,a) / W,   R_,ab = (w N_,ab - R_,a W_,b - R_,b W_,a - R W_,ab) / W.
+     */
+    static void evalRationalBasis(FloatMatrix &basis, const IntArray &cps, const FloatArray &weights, int nsd, int nder);
+    /**
+     * Position sum_A N_A X_A from evalBasis with the first ncoords coordinates of the control points: nsd for a patch
+     * filling its space, 2 for a curve in the xy plane, 3 for a surface in space.
+     */
+    void evalPosition(FloatArray &answer, int ncoords, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const;
 
     /**
      * Evaluates the nonvanishing basis functions of 1d BSpline (algorithm A2.2 from NURBS book)
@@ -343,13 +364,12 @@ public:
     void giveJacobianMatrixAt( FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
 
 private:
-    /// Knot span of lcoords: the one of the geometry wrapper when given, otherwise found from lcoords.
-    int giveSpan( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;
     /**
-     * Derivatives of the nonzero basis functions up to order nder (1 or 2) into ders, the tangent a = X_,xi and,
-     * for nder = 2, b = X_,xixi of the reference curve. Stops for a degenerate curve (see the class description).
+     * The basis of evalBasis up to the order nder (1 or 2) into basis (rows the nonzero functions of the span, columns
+     * N, N_,xi, N_,xixi), the tangent a = X_,xi and, for nder = 2, b = X_,xixi of the reference curve. Stops for a
+     * degenerate curve (see the class description).
      */
-    void evalTangent( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &ders,
+    void evalTangent( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &basis,
         std::array<double, 2> &a, std::array<double, 2> &b ) const;
 };
 
@@ -411,15 +431,6 @@ public:
     void giveJacobianMatrixAt( FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
 
 protected:
-    /// Knot spans of lcoords: those of the geometry wrapper when given, otherwise found from lcoords.
-    std::array<int, 2> giveSpans( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;
-    /**
-     * The nonzero basis functions of the knot span of lcoords and their derivatives with respect to xi and eta up
-     * to the order nder (0, 1 or 2): answer is (p+1)(q+1) x 6 with the columns N, N_,xi, N_,eta, N_,xixi,
-     * N_,etaeta, N_,xieta (the columns above the order nder are zero), rows u index fastest; cps gets the one
-     * based numbers of their control points. Here the tensor products of the B-spline functions.
-     */
-    virtual void evalBasis( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer, IntArray &cps ) const;
     /**
      * The basis of evalBasis up to the order nder (1 or 2) and the tangents a1 = X_,xi, a2 = X_,eta of the
      * reference surface; for nder = 2 also b = { X_,xixi, X_,etaeta, X_,xieta }. Stops for a degenerate surface

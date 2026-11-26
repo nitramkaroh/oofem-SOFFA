@@ -107,8 +107,8 @@ public:
         }
     }
     void setWeights( const std::vector<double> &a ) { this->weights = auditArray( a ); }
-    // The parametric derivatives are protected in the interpolation (the elements use evald2Ndx2).
-    using Base::evalSecondDerivatives;
+    // The parametric basis is protected in the interpolation (the elements use evaldNdx and evald2Ndx2).
+    using Base::evalBasis;
 };
 class Geometry : public FEIIGAElementGeometryWrapper
 {
@@ -186,7 +186,8 @@ void basisCase( int nsd, bool rational, Stats &stats )
         for ( bool explicitSpan : { false, true } ) {
             Geometry geometry( explicitSpan ? &span : nullptr );
             FloatMatrix result;
-            patch.evalSecondDerivatives( result, auditArray( x ), geometry );
+            IntArray cps;
+            patch.evalBasis( 2, auditArray( x ), geometry, result, cps );
             int expectedRows = ( p[0] + 1 ) * ( p[1] + 1 ) * ( nsd == 3 ? p[2] + 1 : 1 ), cols = nsd == 3 ? 10 : 6;
             if ( result.giveNumberOfRows() != expectedRows || result.giveNumberOfColumns() != cols ) throw std::runtime_error( "Derivative dimensions" );
             IntArray mask;
@@ -197,7 +198,7 @@ void basisCase( int nsd, bool rational, Stats &stats )
                 for ( int j = span[1] - p[1]; j <= span[1]; j++ )
                     for ( int i = span[0] - p[0]; i <= span[0]; i++ ) {
                         int global = i + n[0] * ( j + n[1] * k );
-                        if ( mask[row] != global + 1 ) throw std::runtime_error( "Basis mask ordering" );
+                        if ( mask[row] != global + 1 || cps[row] != global + 1 ) throw std::runtime_error( "Basis mask ordering" );
                         const Jet &ref = a[global];
                         for ( int c = 0; c < cols; c++ ) {
                             double expected;

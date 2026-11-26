@@ -47,7 +47,10 @@
 
 namespace oofem {
 /**
- * Interpolation class for NURBS.
+ * NURBS patch filling its space (nsd = 1, 2 or 3 parameters and as many coordinates): the patch of BSplineInterpolation
+ * with one weight w_A per control point (keyword weights, u index fastest, finite and positive), i.e. with the rational
+ * basis functions R_A = w_A N_A / W, W = sum_B w_B N_B. All services of BSplineInterpolation (basis functions, gradient,
+ * Hessian, position, Jacobian) use them through evalBasis.
  */
 class OOFEM_EXPORT NURBSInterpolation : public BSplineInterpolation
 {
@@ -55,27 +58,14 @@ protected:
     /// Weight of each control point (finite and positive).
     FloatArray weights;
 
-    /**
-     * Rational basis functions R = w N / W of the knot span (W = sum w N) with their first and second parametric
-     * derivatives, in the column layout of BSplineInterpolation::evalSecondDerivatives (nsd = 2 or 3):
-     * R_,a = (w N_,a - R W_,a) / W, R_,ab = (w N_,ab - R_,a W_,b - R_,b W_,a - R W_,ab) / W.
-     */
-    void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
+    /// The rational functions: the B-spline basis of BSplineInterpolation::evalBasis with evalRationalBasis.
+    void evalBasis(int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer, IntArray &cps) const override;
 
 public:
     NURBSInterpolation(int nsd) : BSplineInterpolation(nsd) { }
 
     /// Reads the B-spline data and one weight per control point.
     void initializeFrom(InputRecord &ir) override;
-
-    void evalN(FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
-    double evaldNdx(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
-    void local2global(FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
-    int global2local(FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override {
-        OOFEM_ERROR("Not yet implemented.");
-        return 0;
-    }
-    void giveJacobianMatrixAt(FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
 
     const char *giveClassName() const { return "NURBSInterpolation"; }
 };
@@ -86,8 +76,8 @@ public:
  * (keyword weights, u index fastest, finite and positive), i.e. with the rational basis functions
  * R_A = w_A N_A / W, W = sum_B w_B N_B, which represent conic sections such as the circles of a surface of
  * revolution exactly. All services of the base class (tangents, surface gradient, Hessian, normal, area element)
- * use the rational functions and their parametric derivatives up to the second order; the displacements are
- * interpolated with them as well.
+ * use the rational functions and their parametric derivatives up to the second order from evalBasis; the
+ * displacements are interpolated with them as well.
  */
 class OOFEM_EXPORT NURBS3dSurfaceInterpolation : public BSpline3dSurfaceInterpolation
 {
@@ -95,13 +85,8 @@ protected:
     /// Weight of each control point, u index fastest, divided by the largest input weight (in (0, 1]).
     FloatArray weights;
 
-    /**
-     * The rational functions of evalBasis: with W, W_,a and W_,ab the sums of w_A times the B-spline values,
-     * R = w N / W, R_,a = (w N_,a - R W_,a) / W and R_,ab = (w N_,ab - R_,a W_,b - R_,b W_,a - R W_,ab) / W.
-     */
+    /// The rational functions: the B-spline basis of BSplineInterpolation::evalBasis with evalRationalBasis.
     void evalBasis( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer, IntArray &cps ) const override;
-    /// The rational functions with their derivatives up to the second order, in the layout of BSplineInterpolation.
-    void evalSecondDerivatives( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
 
 public:
     NURBS3dSurfaceInterpolation() : BSpline3dSurfaceInterpolation() {}
@@ -113,10 +98,6 @@ public:
      * range of double is rejected.
      */
     void initializeFrom( InputRecord &ir ) override;
-    /// The rational basis functions of the knot span of lcoords, u index fastest.
-    void evalN( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
-    /// Position on the surface (three coordinates) from the rational basis.
-    void local2global( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
 
     const char *giveClassName() const { return "NURBS3dSurfaceInterpolation"; }
 };
