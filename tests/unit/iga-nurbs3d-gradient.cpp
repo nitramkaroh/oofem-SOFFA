@@ -107,6 +107,8 @@ public:
         }
     }
     void setWeights( const std::vector<double> &a ) { this->weights = auditArray( a ); }
+    // The parametric derivatives are protected in the interpolation (the elements use evald2Ndx2).
+    using Base::evalSecondDerivatives;
 };
 class Geometry : public FEIIGAElementGeometryWrapper
 {

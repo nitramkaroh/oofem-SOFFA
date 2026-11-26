@@ -89,31 +89,13 @@ void Space3dStructuralSurfaceElementEvaluator::computeBHmatrixAt( GaussPoint *gp
 }
 
 void Space3dStructuralSurfaceElementEvaluator::computeGMatrixAt( GaussPoint *gp, FloatMatrix &answer )
-// Returns the [ 27 x (nno * 3) ] second gradient matrix of the receiver, evaluated at gp.
 {
-    // d2Ndx2 has the columns xx, yy, zz, yz, xz, xy of the tangential Hessian of the basis functions
-    Element *element = this->giveElement();
+    // tangential Hessian (xx, yy, zz, yz, xz, xy) of the basis functions on the surface
+    // (BSpline3dSurfaceInterpolation::evald2Ndx2), placed into the 27 rows of grad F
     FloatMatrix d2Ndx2;
-    element->giveInterpolation()->evald2Ndx2( d2Ndx2, gp->giveNaturalCoordinates(),
-        FEIIGAElementGeometryWrapper( element, gp->giveIntegrationRule()->giveKnotSpan() ) );
-
-    // v[i][j]: position (1-based) of the component ij in the 9 component order 11, 22, 33, 23, 13, 12, 32, 31, 21
-    static const int v[3][3] = { { 1, 6, 5 }, { 9, 2, 4 }, { 8, 7, 3 } };
-    // c[j][k]: column of d2Ndx2 with the component jk of the symmetric Hessian
-    static const int c[3][3] = { { 0, 5, 4 }, { 5, 1, 3 }, { 4, 3, 2 } };
-
-    int nno = d2Ndx2.giveNumberOfRows();
-    answer.resize( 27, 3 * nno );
-    answer.zero();
-    for ( int a = 0; a < nno; a++ ) {
-        for ( int i = 0; i < 3; i++ ) { // dof (component of x) of node a
-            for ( int j = 0; j < 3; j++ ) {
-                for ( int k = 0; k < 3; k++ ) { // derivative direction: rows 9 k + 1 ... 9 k + 9
-                    answer.at( 9 * k + v[i][j], 3 * a + i + 1 ) = d2Ndx2( a, c[j][k] );
-                }
-            }
-        }
-    }
+    gp->giveElement()->giveInterpolation()->evald2Ndx2( d2Ndx2, gp->giveNaturalCoordinates(),
+        FEIIGAElementGeometryWrapper( gp->giveElement(), gp->giveIntegrationRule()->giveKnotSpan() ) );
+    assembleSecondGradientMatrix( answer, d2Ndx2 );
 }
 
 

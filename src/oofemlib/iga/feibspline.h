@@ -196,16 +196,18 @@ public:
     { OOFEM_ERROR("Not supported."); return nullptr; }
 
     /**
-     * Nonzero basis functions of the knot span with their first and second derivatives with respect
-     * to the parameters: for nsd = 2 answer is count x 6 with the columns N, N_,u, N_,v, N_,uu, N_,vv, N_,uv,
-     * for nsd = 3 count x 10 with N, N_,u, N_,v, N_,w, N_,uu, N_,vv, N_,ww, N_,vw, N_,uw, N_,uv. The knot span is
-     * taken from the geometry wrapper when given, otherwise found from lcoords.
-     * The control points of the rows are given by giveKnotSpanBasisFuncMask.
-     * NURBSInterpolation overrides it with the rational functions; T-splines stop with an error.
-     * Needs degree >= 2 in all directions (dersBasisFuns gives derivatives only up to the degree). It is not
-     * checked here; the elements require it through supportsSecondGradient before they use the second gradient.
+     * Second derivatives of the nonzero basis functions of the knot span with respect to the global coordinates,
+     * for a patch filling its space (nsd = 2 with two control point coordinates or nsd = 3 with three).
+     * The rows are in the order of giveKnotSpanBasisFuncMask. answer is count x 3 with the columns xx, yy, xy
+     * (nsd = 2) or count x 6 with xx, yy, zz, yz, xz, xy (nsd = 3), without an engineering factor 2.
+     * With the tangents A_a = X_,a (the columns of J = dX/dxi), the dual vectors A^a (the rows of J^-1) and
+     * grad N = N_,a A^a it is the full Hessian (N_,ab - X_,ab . grad N) A^a x A^b = J^-T C J^-1 with
+     * C_ab = N_,ab - X_,ab . grad N. The parametric derivatives come from evalSecondDerivatives (rational for
+     * NURBSInterpolation). The knot span is taken from the geometry wrapper when given, otherwise found from
+     * lcoords. Degree >= 2 and C^1 continuity are not checked here; the elements require them through
+     * supportsSecondGradient. The curves and surfaces in space override it with their tangential Hessians.
      */
-    virtual void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;
+    void evald2Ndx2(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
 
     /**
      * Lowest continuity C^k of the basis inside the patch in parametric direction dim (one based):
@@ -216,6 +218,19 @@ public:
 
 
 protected:
+    /**
+     * Nonzero basis functions of the knot span with their first and second derivatives with respect
+     * to the parameters: for nsd = 2 answer is count x 6 with the columns N, N_,u, N_,v, N_,uu, N_,vv, N_,uv,
+     * for nsd = 3 count x 10 with N, N_,u, N_,v, N_,w, N_,uu, N_,vv, N_,ww, N_,vw, N_,uw, N_,uv. The knot span is
+     * taken from the geometry wrapper when given, otherwise found from lcoords.
+     * The control points of the rows are given by giveKnotSpanBasisFuncMask.
+     * NURBSInterpolation overrides it with the rational functions; T-splines stop with an error.
+     * Needs degree >= 2 in all directions (dersBasisFuns gives derivatives only up to the degree). It is not
+     * checked here; the elements require it through supportsSecondGradient before they use the second gradient.
+     * Internal: the elements use the physical derivatives of evald2Ndx2.
+     */
+    virtual void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const;
+
     /**
      * Evaluates the nonvanishing basis functions of 1d BSpline (algorithm A2.2 from NURBS book)
      * @param span Knot span index (zero based).

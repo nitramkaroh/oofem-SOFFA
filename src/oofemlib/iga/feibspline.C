@@ -863,6 +863,84 @@ void BSplineInterpolation::evalSecondDerivatives( FloatMatrix &answer, const Flo
 }
 
 
+void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
+{
+    if ( nsd != 2 && nsd != 3 ) {
+        OOFEM_ERROR( "second derivatives with respect to the coordinates are implemented for nsd = 2 and 3, not %d", nsd );
+    }
+    // parametric derivatives N, N_,a, N_,ab of the knot span (rational for NURBS), rows in the mask order
+    FloatMatrix ders;
+    this->evalSecondDerivatives( ders, lcoords, cellgeo );
+
+    const FEIIGAElementGeometryWrapper &gw = static_cast<const FEIIGAElementGeometryWrapper &>( cellgeo );
+    IntArray span( nsd ), mask;
+    if ( gw.knotSpan ) {
+        span = *gw.knotSpan;
+    } else {
+        for ( int i = 0; i < nsd; i++ ) {
+            span[i] = this->findSpan( numberOfControlPoints[i] - 1, degree[i], lcoords[i], knotVector[i] );
+        }
+    }
+    this->giveKnotSpanBasisFuncMask( span, mask );
+
+    // pairs (a, b) of the parametric second derivative columns 1 + nsd, ... and the same Voigt order of the
+    // answer: nsd = 2 uu, vv, uv (xx, yy, xy), nsd = 3 uu, vv, ww, vw, uw, uv (xx, yy, zz, yz, xz, xy)
+    static const int pa2[3] = { 0, 1, 0 }, pb2[3] = { 0, 1, 1 };
+    static const int pa3[6] = { 0, 1, 2, 1, 0, 0 }, pb3[6] = { 0, 1, 2, 2, 2, 1 };
+    const int *pa = nsd == 2 ? pa2 : pa3, *pb = nsd == 2 ? pb2 : pb3;
+    const int nsecond = nsd == 2 ? 3 : 6;
+    const int nno     = ders.giveNumberOfRows();
+
+    // reference map from the control points of the knot span: J_mb = X_m,b and X_m,bc
+    FloatMatrix J( nsd, nsd ), Jinv, Xbc( nsd, nsecond );
+    J.zero();
+    Xbc.zero();
+    for ( int a = 0; a < nno; a++ ) {
+        const auto &X = cellgeo.giveVertexCoordinates( mask.at( a + 1 ) );
+        for ( int m = 0; m < nsd; m++ ) {
+            for ( int b = 0; b < nsd; b++ ) {
+                J( m, b ) += X[m] * ders( a, 1 + b );
+            }
+            for ( int c = 0; c < nsecond; c++ ) {
+                Xbc( m, c ) += X[m] * ders( a, 1 + nsd + c );
+            }
+        }
+    }
+    Jinv.beInverseOf( J );
+
+    answer.resize( nno, nsecond );
+    for ( int a = 0; a < nno; a++ ) {
+        // N_,m = N_,b (J^-1)_bm
+        double dNdX[3] = { 0., 0., 0. };
+        for ( int m = 0; m < nsd; m++ ) {
+            for ( int b = 0; b < nsd; b++ ) {
+                dNdX[m] += ders( a, 1 + b ) * Jinv( b, m );
+            }
+        }
+        // parametric Hessian without the curvature of the map, C_bc = N_,bc - N_,m X_m,bc
+        double C[3][3];
+        for ( int c = 0; c < nsecond; c++ ) {
+            double h = ders( a, 1 + nsd + c );
+            for ( int m = 0; m < nsd; m++ ) {
+                h -= dNdX[m] * Xbc( m, c );
+            }
+            C[pa[c]][pb[c]] = C[pb[c]][pa[c]] = h;
+        }
+        // N_,jk = (J^-1)_bj C_bc (J^-1)_ck
+        for ( int col = 0; col < nsecond; col++ ) {
+            const int j = pa[col], k = pb[col];
+            double s    = 0.;
+            for ( int b = 0; b < nsd; b++ ) {
+                for ( int c = 0; c < nsd; c++ ) {
+                    s += Jinv( b, j ) * C[b][c] * Jinv( c, k );
+                }
+            }
+            answer( a, col ) = s;
+        }
+    }
+}
+
+
 int BSplineInterpolation::giveMinimalContinuity( int dim ) const
 {
     // the first and the last knot are the ends of the patch, the others are interior

@@ -55,6 +55,13 @@ protected:
     /// Weight of each control point (finite and positive).
     FloatArray weights;
 
+    /**
+     * Rational basis functions R = w N / W of the knot span (W = sum w N) with their first and second parametric
+     * derivatives, in the column layout of BSplineInterpolation::evalSecondDerivatives (nsd = 2 or 3):
+     * R_,a = (w N_,a - R W_,a) / W, R_,ab = (w N_,ab - R_,a W_,b - R_,b W_,a - R W_,ab) / W.
+     */
+    void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
+
 public:
     NURBSInterpolation(int nsd) : BSplineInterpolation(nsd) { }
 
@@ -69,12 +76,6 @@ public:
         return 0;
     }
     void giveJacobianMatrixAt(FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
-    /**
-     * Rational basis functions R = w N / W of the knot span (W = sum w N) with their first and second parametric
-     * derivatives, in the column layout of BSplineInterpolation::evalSecondDerivatives (nsd = 2 or 3):
-     * R_,a = (w N_,a - R W_,a) / W, R_,ab = (w N_,ab - R_,a W_,b - R_,b W_,a - R W_,ab) / W.
-     */
-    void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
 
     const char *giveClassName() const { return "NURBSInterpolation"; }
 };
@@ -99,6 +100,8 @@ protected:
      * R = w N / W, R_,a = (w N_,a - R W_,a) / W and R_,ab = (w N_,ab - R_,a W_,b - R_,b W_,a - R W_,ab) / W.
      */
     void evalBasis( int nder, const FloatArray &lcoords, const FEICellGeometry &cellgeo, FloatMatrix &answer, IntArray &cps ) const override;
+    /// The rational functions with their derivatives up to the second order, in the layout of BSplineInterpolation.
+    void evalSecondDerivatives( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
 
 public:
     NURBS3dSurfaceInterpolation() : BSpline3dSurfaceInterpolation() {}
@@ -114,8 +117,6 @@ public:
     void evalN( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
     /// Position on the surface (three coordinates) from the rational basis.
     void local2global( FloatArray &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
-    /// The rational functions with their derivatives up to the second order, in the layout of BSplineInterpolation.
-    void evalSecondDerivatives( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const override;
 
     const char *giveClassName() const { return "NURBS3dSurfaceInterpolation"; }
 };

@@ -80,8 +80,8 @@ public:
         return 0;
     }
     void giveJacobianMatrixAt(FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
-    /// Not implemented (the B-spline version would use the wrong basis functions).
-    void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override
+    /// Not implemented: the B-spline version would use the tensor product basis instead of the T-spline functions.
+    void evald2Ndx2(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override
     { OOFEM_ERROR("second derivatives of T-spline basis functions are not implemented"); }
 
     int giveKnotSpanBasisFuncMask(const IntArray &knotSpan, IntArray &mask) const override;
@@ -90,6 +90,10 @@ public:
     const char *giveClassName() const { return "TSplineInterpolation"; }
 
 protected:
+    /// Not implemented (the B-spline version would use the wrong basis functions).
+    void evalSecondDerivatives(FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override
+    { OOFEM_ERROR("second derivatives of T-spline basis functions are not implemented"); }
+
     /**
      * Evaluates the middle basis function on local knot vector at u.
      * @param u Value at which to evaluate.

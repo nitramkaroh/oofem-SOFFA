@@ -676,6 +676,48 @@ double StructuralElementEvaluator::computeRadiusAt( GaussPoint *gp )
     return r;
 }
 
+void StructuralElementEvaluator::assembleSecondGradientMatrix( FloatMatrix &answer, const FloatMatrix &d2Ndx2 )
+{
+    // Voigt column of the component (j, k) of the symmetric Hessian: xx, yy, xy or xx, yy, zz, yz, xz, xy
+    static const int c2[2][2] = { { 0, 2 }, { 2, 1 } };
+    static const int c3[3][3] = { { 0, 5, 4 }, { 5, 1, 3 }, { 4, 3, 2 } };
+    // position of F_ij in the component order 11, 22, 33, 23, 13, 12, 32, 31, 21
+    static const int v[3][3] = { { 0, 5, 4 }, { 8, 1, 3 }, { 7, 6, 2 } };
+    const int ncol = d2Ndx2.giveNumberOfColumns();
+    if ( ncol != 3 && ncol != 6 ) {
+        OOFEM_ERROR( "second derivatives with 3 or 6 components expected, got %d", ncol );
+    }
+    const int n = ncol == 3 ? 2 : 3, nno = d2Ndx2.giveNumberOfRows();
+    answer.resize( 27, n * nno );
+    answer.zero();
+    for ( int a = 0; a < nno; a++ ) {
+        for ( int j = 0; j < n; j++ ) {
+            for ( int k = 0; k < n; k++ ) {
+                const double h = d2Ndx2( a, n == 2 ? c2[j][k] : c3[j][k] );
+                for ( int i = 0; i < n; i++ ) {
+                    answer( 9 * k + v[i][j], n * a + i ) = h;
+                }
+            }
+        }
+    }
+}
+
+void StructuralElementEvaluator::addAxisymmetricHoopTerms( FloatMatrix &answer, const FloatArray &N, const FloatMatrix &dNdx, const FloatArray &gradR, double R )
+{
+    // zero based rows 9 k + v(i, j) of the components with theta (direction 2)
+    const int ththR = 2, ththZ = 11, thRth = 25, thZth = 24, Rthth = 22, Zthth = 21;
+    for ( int a = 0; a < N.giveSize(); a++ ) {
+        const double dR = dNdx( a, 0 ), dZ = dNdx( a, 1 );
+        const double qR = ( dR - N[a] * gradR[0] / R ) / R, qZ = ( dZ - N[a] * gradR[1] / R ) / R;
+        answer( ththR, 2 * a ) += qR;
+        answer( thRth, 2 * a ) += qR;
+        answer( ththZ, 2 * a ) += qZ;
+        answer( thZth, 2 * a ) += qZ;
+        answer( Rthth, 2 * a ) += ( dR - N[a] / R ) / R;
+        answer( Zthth, 2 * a + 1 ) += dR / R;
+    }
+}
+
 
 void StructuralElementEvaluator ::computeConstitutiveMatrix_dAddF_At( FloatMatrix &answer, MatResponseMode rMode, GaussPoint *gp, TimeStep *tStep )
 {
