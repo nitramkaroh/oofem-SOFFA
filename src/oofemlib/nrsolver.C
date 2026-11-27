@@ -368,7 +368,7 @@ NRSolver :: solve(SparseMtrx &k, FloatArray &R, FloatArray *R0,
             //            }
 
             if ( linSolver->solve(k, rhs, ddX) != CR_CONVERGED ) {
-                throw ConvergenceException( "Newton tangent solve failed" );
+                throw TangentSolveException( "Newton tangent solve failed" );
             }
         }
         ////////

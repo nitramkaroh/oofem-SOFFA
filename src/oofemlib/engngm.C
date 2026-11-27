@@ -544,7 +544,7 @@ EngngModel :: solveYourself()
 		auto nIter = this->giveCurrentStep()->numberOfIterations;
 		this->adaptTimeStep( nIter );
 		repeat = false;
-	      } catch ( ConvergenceException &ce ) {
+	      } catch ( const ConvergenceException &ce ) {
 		if ( timeStepController->giveCurrentMetaStep()->giveTimeStepReductionStrategy()->giveReductionFlag() ) {
 		  timeStepController->reduceTimeStep();
 		  OOFEM_LOG_INFO( "--------------------------------------------------------------------------------------\nRestarting step with new time step increment %e due to convergence problem        \n--------------------------------------------------------------------------------------\n", this->giveCurrentStep()->giveTimeIncrement() );
@@ -555,7 +555,9 @@ EngngModel :: solveYourself()
 		  if ( nReductions > activeMStep->giveNumberOfMaxTimeStepReductions() ) {
 		    OOFEM_ERROR( "Maximum number of time step reductions has been reached." );
 		  }
-		} else { // else: do nothing, i.e., continue with the analysis
+		} else if ( dynamic_cast<const TangentSolveException *>( &ce ) ) {
+		  throw;
+		} else { // legacy handling of other convergence failures
 
 		  repeat = false;
 		}

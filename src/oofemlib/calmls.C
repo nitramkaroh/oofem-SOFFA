@@ -75,7 +75,7 @@ namespace {
 void solveTangent( SparseLinearSystemNM &solver, SparseMtrx &tangent, FloatArray &rhs, FloatArray &increment )
 {
     if ( solver.solve( tangent, rhs, increment ) != CR_CONVERGED ) {
-        throw ConvergenceException( "CALM tangent solve failed" );
+        throw TangentSolveException( "CALM tangent solve failed" );
     }
 }
 } // namespace

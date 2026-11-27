@@ -57,5 +57,12 @@ public:
 
 };
 
+/// A failed global tangent solve requires retrying with a smaller step or stopping the analysis.
+class TangentSolveException final : public ConvergenceException
+{
+public:
+    using ConvergenceException::ConvergenceException;
+};
+
 } // end namespace oofem
 #endif // convergenceexception_h
