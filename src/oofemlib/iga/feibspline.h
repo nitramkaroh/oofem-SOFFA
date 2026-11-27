@@ -282,8 +282,10 @@ protected:
     /**
      * Geometry of the reference map at lcoords from the basis of evalBasis (up to the order nder >= 1, control points
      * cps) and the first ncoords coordinates of the control points. The kind of geometry follows from (nsd, ncoords):
-     *  - patch filling its space (ncoords = nsd): J_am = X_m,a, measure det J, dual vector A^a = row a of J^-1;
-     *    the dual basis needs a finite det J with |det J| >= 1e-10;
+     *  - patch filling its space (ncoords = nsd): J_am = X_m,a, measure det J (signed), dual vector A^a = column a
+     *    of J^-1; the dual basis needs a finite nonzero det J and tangents that are not nearly linearly dependent,
+     *    i.e. |det J| >= 1e-10 after each row of J is divided by its largest entry (independent of the scales of the
+     *    coordinates and the knots);
      *  - curve in the xy plane (nsd = 1, ncoords = 2): measure |A_1|, A^1 = A_1 / |A_1|^2; |A_1|^2 must be a normal
      *    double ("degenerate curve");
      *  - surface in space (nsd = 2, ncoords = 3): measure |A_1 x A_2| (std::hypot, finite and positive, "degenerate
