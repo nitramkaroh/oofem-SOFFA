@@ -59,6 +59,12 @@ class IntArray;
  * Interpolation for B-splines on a patch with nsd parametric directions. All services take the basis functions and their
  * parametric derivatives from evalBasis, which the NURBS interpolations override with the rational functions
  * (evalRationalBasis).
+ *
+ * Notation of the comments and the code: k is a basis function of the knot span (a row of the basis matrix), a and b
+ * are parameters, i and j coordinates, p and q pairs of them in the Voigt order. X_k are the control points, A_a = X_,a
+ * the tangents and A^a the dual basis (A^a . A_b = delta_ab). For a patch filling its space J is the matrix of the
+ * tangents with the parameters in the rows, J_ai = X_i,a (as giveJacobianMatrixAt returns it, the transpose of
+ * dX/dxi), so that A^a is the column a of J^-1.
  */
 class OOFEM_EXPORT BSplineInterpolation : public FEInterpolation
 {
@@ -196,7 +202,7 @@ public:
         OOFEM_ERROR("Not yet implemented.");
         return 0;
     }
-    /// J^T of a patch filling its space: the entries X_m,a with the parameters a in the rows; the determinant is not checked.
+    /// J of a patch filling its space, J_ai = X_i,a with the parameters a in the rows (see the class); det J is not checked.
     void giveJacobianMatrixAt(FloatMatrix &jacobianMatrix, const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
     /// The measure of evalGeometry: det J of a patch (signed), |X_,xi| of a curve, |A_1 x A_2| of a surface. Needs no inverse.
     double giveTransformationJacobian(const FloatArray &lcoords, const FEICellGeometry &cellgeo) const override;
@@ -216,7 +222,7 @@ public:
     /**
      * Second derivatives (N_,ab - X_,ab . grad N) A^a x A^b of the nonzero basis functions of the knot span with respect
      * to the ncoords = 2 or 3 coordinates, with grad N = N_,a A^a and the dual basis A^a and X_,ab of evalGeometry.
-     * For a patch filling its space it is the full Hessian J^-T C J^-1 with C_ab = N_,ab - X_,ab . grad N, for a curve
+     * For a patch filling its space it is the full Hessian J^-1 C J^-T with C_ab = N_,ab - X_,ab . grad N, for a curve
      * or a surface in space the tangential (covariant) Hessian (see their classes). The rows are in the order of
      * giveKnotSpanBasisFuncMask. answer is count x 3 with the columns xx, yy, xy (two coordinates) or count x 6 with
      * xx, yy, zz, yz, xz, xy (three coordinates), without an engineering factor 2. The parametric derivatives come from
@@ -249,7 +255,7 @@ protected:
         std::array<std::array<double, 3>, 6> second;
         /// Dual basis A^a with A^a . A_b = delta_ab (when requested).
         std::array<std::array<double, 3>, 3> dual;
-        /// Measure: det J of a patch filling its space (signed, J_am = X_m,a), |A_1| of a curve, |A_1 x A_2| of a surface.
+        /// Measure: det J of a patch filling its space (signed, J_ai = X_i,a), |A_1| of a curve, |A_1 x A_2| of a surface.
         double measure;
     };
 
@@ -282,7 +288,7 @@ protected:
     /**
      * Geometry of the reference map at lcoords from the basis of evalBasis (up to the order nder >= 1, control points
      * cps) and the first ncoords coordinates of the control points. The kind of geometry follows from (nsd, ncoords):
-     *  - patch filling its space (ncoords = nsd): J_am = X_m,a, measure det J (signed), dual vector A^a = column a
+     *  - patch filling its space (ncoords = nsd): J_ai = X_i,a, measure det J (signed), dual vector A^a = column a
      *    of J^-1; the dual basis needs a finite nonzero det J and tangents that are not nearly linearly dependent,
      *    i.e. |det J| >= 1e-10 after each row of J is divided by its largest entry (independent of the scales of the
      *    coordinates and the knots);

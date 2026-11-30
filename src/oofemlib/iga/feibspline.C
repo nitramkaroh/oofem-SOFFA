@@ -172,6 +172,8 @@ namespace {
 //     0                                    N
 //     1 ... nsd                            N_,a   for the parameters a = 0 ... nsd - 1
 //     1 + nsd ... nsd + nsd (nsd + 1) / 2  N_,ab  for the pairs (a, b) of the parameters in the Voigt order (voigtPairs)
+// The functions below are the only place of this layout: evalBasis writes the columns with them, and the functions that
+// read the basis (evalRationalBasis, evalGeometry, evaldNdx, evald2Ndx2) find the columns with them.
 inline int columnOfFirstDerivative( int a )
 {
     return 1 + a;
@@ -209,6 +211,33 @@ inline const IndexPair *voigtPairs( int dim )
     return dim == 1 ? pairs1 : dim == 2 ? pairs2 : pairs3;
 }
 
+/// Number of columns of the basis matrix up to the derivative order nder (0, 1 or 2): N | N_,a | N_,ab.
+inline int numberOfColumns( int nsd, int nder )
+{
+    return nder == 0 ? 1 : nder == 1 ? 1 + nsd : 1 + nsd + numberOfVoigtPairs( nsd );
+}
+
+/**
+ * How often each column of the basis matrix differentiates along each parameter: orders[c][a] for the column c and the
+ * parameter a. The column of N has no derivative, the column of N_,a one along a and the column of N_,ab of the Voigt
+ * pair (a, b) one along a and one along b (two along a for a = b), e.g. for nsd = 3 the column of N_,vw has (0, 1, 1).
+ * evalBasis forms each column as the product of the 1D derivatives of these orders.
+ */
+inline std::array<std::array<int, 3>, 10> derivativeOrdersOfColumns( int nsd )
+{
+    std::array<std::array<int, 3>, 10> orders{}; // zero: the column of N
+    for ( int a = 0; a < nsd; a++ ) {
+        orders[columnOfFirstDerivative( a )][a] = 1;
+    }
+    const IndexPair *paramPairs = voigtPairs( nsd );
+    for ( int p = 0; p < numberOfVoigtPairs( nsd ); p++ ) {
+        auto &order = orders[columnOfSecondDerivative( nsd, p )];
+        order[paramPairs[p].a]++;
+        order[paramPairs[p].b]++;
+    }
+    return orders;
+}
+
 /**
  * Gradient of the function in row k of the basis with respect to the nCoords coordinates (the chain rule):
  *     grad N = N_,a A^a,   i.e.   (grad N)_i = sum over the parameters a of N_,a (A^a)_i,
@@ -226,6 +255,12 @@ inline void gradientOfFunction( const FloatMatrix &basis, int k, int nParams, in
         gradN[i] = sum;
     }
 }
+
+/// Cross product u x v of two vectors in space.
+inline std::array<double, 3> crossProduct( const std::array<double, 3> &u, const std::array<double, 3> &v )
+{
+    return { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] };
+}
 } // namespace
 
 
@@ -236,8 +271,8 @@ IntArray BSplineInterpolation::giveSpans( const FloatArray &lcoords, const FEICe
         return *gw.knotSpan;
     }
     IntArray span( nsd );
-    for ( int i = 0; i < nsd; i++ ) {
-        span[i] = this->findSpan( numberOfControlPoints[i] - 1, degree[i], lcoords[i], knotVector[i] );
+    for ( int a = 0; a < nsd; a++ ) {
+        span[a] = this->findSpan( numberOfControlPoints[a] - 1, degree[a], lcoords[a], knotVector[a] );
     }
     return span;
 }
@@ -255,42 +290,38 @@ void BSplineInterpolation::evalBasis( int nder, const FloatArray &lcoords, const
     IntArray span = this->giveSpans( lcoords, cellgeo );
     this->giveKnotSpanBasisFuncMask( span, cps );
 
-    // derivatives of the 1D functions of each direction: ders[i](r, k) is the r-th derivative of the function k of the
-    // knot span; dersBasisFuns gives them up to the degree, the higher ones vanish on the span
+    // derivatives of the 1D functions of each direction: ders[a](r, f) is the r-th derivative of the function f of the
+    // knot span in the direction a; dersBasisFuns gives them up to the degree, the higher ones vanish on the span
     std::array<FloatMatrix, 3> ders;
-    std::array<int, 3> p = { 0, 0, 0 };
-    for ( int i = 0; i < nsd; i++ ) {
-        p[i] = degree[i];
-        this->dersBasisFuns( std::min( nder, degree[i] ), lcoords[i], span[i], degree[i], knotVector[i], ders[i] );
+    std::array<int, 3> lastFunction = { 0, 0, 0 }; // the degree in the directions of the patch, 0 in the others (one pass)
+    for ( int a = 0; a < nsd; a++ ) {
+        lastFunction[a] = degree[a];
+        this->dersBasisFuns( std::min( nder, degree[a] ), lcoords[a], span[a], degree[a], knotVector[a], ders[a] );
     }
-    auto der = [&ders]( int i, int r, int k ) { return r < ders[i].giveNumberOfRows() ? ders[i]( r, k ) : 0.; };
+    auto der = [&ders]( int a, int r, int f ) { return r < ders[a].giveNumberOfRows() ? ders[a]( r, f ) : 0.; };
 
-    // derivative orders in (u, v, w) of the columns N | N_,a | N_,ab, the pairs (a, b) in the Voigt order
-    static const int order1[3][3]  = { { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 } };
-    static const int order2[6][3]  = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 2, 0, 0 }, { 0, 2, 0 }, { 1, 1, 0 } };
-    static const int order3[10][3] = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 2, 0, 0 }, { 0, 2, 0 }, { 0, 0, 2 },
-        { 0, 1, 1 }, { 1, 0, 1 }, { 1, 1, 0 } };
-    const int( *orders )[3] = nsd == 1 ? order1 : nsd == 2 ? order2 : order3;
-    const int nsecond      = nsd * ( nsd + 1 ) / 2, ncol = 1 + nsd + nsecond;
-    const int nused        = nder == 0 ? 1 : nder == 1 ? 1 + nsd : ncol; // the columns up to the order nder
+    // the columns up to the order nder; the column c is the product of the 1D derivatives of the orders orders[c][a]
+    const int ncol    = numberOfColumns( nsd, nder );
+    const auto orders = derivativeOrdersOfColumns( nsd );
 
-    // tensor products N_k(u) N_l(v) N_m(w), u index fastest (the order of giveKnotSpanBasisFuncMask)
-    answer.resize( cps.giveSize(), nused );
-    int row = 0;
-    for ( int m = 0; m <= p[2]; m++ ) {
-        for ( int l = 0; l <= p[1]; l++ ) {
-            for ( int k = 0; k <= p[0]; k++ ) {
-                for ( int c = 0; c < nused; c++ ) {
-                    double value = der( 0, orders[c][0], k );
+    // the function k of the knot span is the tensor product N_ku(u) N_kv(v) N_kw(w) of the 1D functions, u fastest
+    // (the order of giveKnotSpanBasisFuncMask)
+    answer.resize( cps.giveSize(), ncol );
+    int k = 0;
+    for ( int kw = 0; kw <= lastFunction[2]; kw++ ) {
+        for ( int kv = 0; kv <= lastFunction[1]; kv++ ) {
+            for ( int ku = 0; ku <= lastFunction[0]; ku++ ) {
+                for ( int c = 0; c < ncol; c++ ) {
+                    double value = der( 0, orders[c][0], ku );
                     if ( nsd >= 2 ) {
-                        value *= der( 1, orders[c][1], l );
+                        value *= der( 1, orders[c][1], kv );
                     }
                     if ( nsd >= 3 ) {
-                        value *= der( 2, orders[c][2], m );
+                        value *= der( 2, orders[c][2], kw );
                     }
-                    answer( row, c ) = value;
+                    answer( k, c ) = value;
                 }
-                row++;
+                k++;
             }
         }
     }
@@ -372,11 +403,12 @@ void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix 
     }
 
     if ( ncoords == nsd ) {
-        // patch filling its space: J_am = X_m,a (the parameters in the rows), and A^a is column a of J^-1
+        // patch filling its space: J_ai = X_i,a (the parameters in the rows, as giveJacobianMatrixAt), and A^a is column
+        // a of J^-1, i.e. sum_i J_bi (J^-1)_ia = delta_ba = A_b . A^a
         FloatMatrix jacobian( nsd, nsd );
         for ( int a = 0; a < nsd; a++ ) {
-            for ( int m = 0; m < nsd; m++ ) {
-                jacobian( a, m ) = g.tangent[a][m];
+            for ( int i = 0; i < nsd; i++ ) {
+                jacobian( a, i ) = g.tangent[a][i];
             }
         }
         g.measure = jacobian.giveDeterminant();
@@ -388,11 +420,11 @@ void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix 
             // If S is the diagonal matrix of row scales, (S^-1 J)^-1 = J^-1 S.
             std::array<double, 3> rowScale{};
             for ( int a = 0; a < nsd; a++ ) {
-                for ( int m = 0; m < nsd; m++ ) {
-                    rowScale[a] = std::max( rowScale[a], std::abs( jacobian( a, m ) ) );
+                for ( int i = 0; i < nsd; i++ ) {
+                    rowScale[a] = std::max( rowScale[a], std::abs( jacobian( a, i ) ) );
                 }
-                for ( int m = 0; m < nsd; m++ ) {
-                    jacobian( a, m ) /= rowScale[a];
+                for ( int i = 0; i < nsd; i++ ) {
+                    jacobian( a, i ) /= rowScale[a];
                 }
             }
             FloatMatrix inverse;
@@ -400,9 +432,9 @@ void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix 
                 OOFEM_ERROR( "nearly linearly dependent tangents of the patch (det J = %g)", g.measure );
             }
             for ( int a = 0; a < nsd; a++ ) {
-                for ( int m = 0; m < nsd; m++ ) {
-                    g.dual[a][m] = inverse( m, a ) / rowScale[a];
-                    if ( !std::isfinite( g.dual[a][m] ) ) {
+                for ( int i = 0; i < nsd; i++ ) {
+                    g.dual[a][i] = inverse( i, a ) / rowScale[a];
+                    if ( !std::isfinite( g.dual[a][i] ) ) {
                         OOFEM_ERROR( "non-finite reciprocal tangents of the patch (det J = %g)", g.measure );
                     }
                 }
@@ -425,11 +457,9 @@ void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix 
     } else if ( nsd == 2 && ncoords == 3 ) {
         // surface in space: the area directly, squaring the cross product would reject representable areas through
         // overflow or underflow, depending on the units of the control point coordinates
-        const auto &a1 = g.tangent[0], &a2 = g.tangent[1];
-        double n0 = a1[1] * a2[2] - a1[2] * a2[1];
-        double n1 = a1[2] * a2[0] - a1[0] * a2[2];
-        double n2 = a1[0] * a2[1] - a1[1] * a2[0];
-        double J  = std::hypot( n0, n1, n2 );
+        const auto &a1   = g.tangent[0], &a2 = g.tangent[1];
+        const auto a1xa2 = crossProduct( a1, a2 );
+        double J         = std::hypot( a1xa2[0], a1xa2[1], a1xa2[2] );
         if ( !std::isfinite( J ) || !( J > 0. ) ) {
             auto span = this->giveSpans( lcoords, cellgeo );
             OOFEM_ERROR( "degenerate surface at (xi, eta) = (%g, %g) (knot spans %d, %d): |X,xi x X,eta| = %g (coinciding control points, "
@@ -451,12 +481,14 @@ void BSplineInterpolation::reciprocalTangents( const std::array<double, 3> &a1, 
     // Reciprocal tangents A^1 = (A_2 x N) / J, A^2 = (N x A_1) / J, N = (A_1 x A_2) / J.
     // These are the same dual basis as the inverse metric gives, without subtracting nearly equal
     // metric terms on skew patches or squaring the tangent lengths and area.
-    std::array<double, 3> normal = { ( a1[1] * a2[2] - a1[2] * a2[1] ) / J,
-        ( a1[2] * a2[0] - a1[0] * a2[2] ) / J, ( a1[0] * a2[1] - a1[1] * a2[0] ) / J };
+    std::array<double, 3> normal = crossProduct( a1, a2 );
+    for ( double &component : normal ) {
+        component /= J;
+    }
+    const auto a2xN = crossProduct( a2, normal ), Nxa1 = crossProduct( normal, a1 );
     for ( int i = 0; i < 3; i++ ) {
-        int j = ( i + 1 ) % 3, k = ( i + 2 ) % 3; // cyclic: (u x v)_i = u_j v_k - u_k v_j
-        d1[i] = ( a2[j] * normal[k] - a2[k] * normal[j] ) / J;
-        d2[i] = ( normal[j] * a1[k] - normal[k] * a1[j] ) / J;
+        d1[i] = a2xN[i] / J;
+        d2[i] = Nxa1[i] / J;
         if ( !std::isfinite( d1[i] ) || !std::isfinite( d2[i] ) ) {
             OOFEM_ERROR( "non-finite reciprocal tangents of a B-spline surface at (xi, eta) = (%g, %g)", lcoords[0], lcoords[1] );
         }
@@ -470,8 +502,8 @@ void BSplineInterpolation::evalN( FloatArray &answer, const FloatArray &lcoords,
     IntArray cps;
     this->evalBasis( 0, lcoords, cellgeo, basis, cps );
     answer.resize( basis.giveNumberOfRows() );
-    for ( int a = 0; a < basis.giveNumberOfRows(); a++ ) {
-        answer[a] = basis( a, 0 );
+    for ( int k = 0; k < basis.giveNumberOfRows(); k++ ) {
+        answer[k] = basis( k, 0 );
     }
 }
 
@@ -504,15 +536,18 @@ void BSplineInterpolation::local2global( FloatArray &answer, const FloatArray &l
     FloatMatrix basis;
     IntArray cps;
     this->evalBasis( 0, lcoords, cellgeo, basis, cps );
-    answer.resize( ncoords );
+
+    // X = sum_k N_k X_k over the functions k of the knot span
+    const int nCoords = ncoords; // local copy of the member, see evalGeometry
+    answer.resize( nCoords );
     answer.zero();
-    for ( int a = 0; a < cps.giveSize(); a++ ) {
-        const auto &X = cellgeo.giveVertexCoordinates( cps[a] );
-        if ( X.giveSize() < ncoords ) {
-            OOFEM_ERROR( "control point %d has %d coordinates, %d are needed", cps[a], X.giveSize(), ncoords );
+    for ( int k = 0; k < cps.giveSize(); k++ ) {
+        const auto &X = cellgeo.giveVertexCoordinates( cps[k] );
+        if ( X.giveSize() < nCoords ) {
+            OOFEM_ERROR( "control point %d has %d coordinates, %d are needed", cps[k], X.giveSize(), nCoords );
         }
-        for ( int m = 0; m < ncoords; m++ ) {
-            answer[m] += basis( a, 0 ) * X[m];
+        for ( int i = 0; i < nCoords; i++ ) {
+            answer[i] += basis( k, 0 ) * X[i];
         }
     }
 }
@@ -529,11 +564,11 @@ void BSplineInterpolation::giveJacobianMatrixAt( FloatMatrix &jacobian, const Fl
     this->evalBasis( 1, lcoords, cellgeo, basis, cps );
     this->evalGeometry( 1, false, basis, cps, lcoords, cellgeo, g );
 
-    // J_am = X_m,a with the parameters in the rows
+    // J_ai = X_i,a with the parameters in the rows
     jacobian.resize( nsd, nsd );
     for ( int a = 0; a < nsd; a++ ) {
-        for ( int m = 0; m < nsd; m++ ) {
-            jacobian( a, m ) = g.tangent[a][m];
+        for ( int i = 0; i < nsd; i++ ) {
+            jacobian( a, i ) = g.tangent[a][i];
         }
     }
 }
@@ -938,9 +973,10 @@ double BSpline3dSurfaceInterpolation::evalSurfaceNormal( FloatArray &answer, con
     this->evalBasis( 1, lcoords, cellgeo, basis, cps );
     this->evalGeometry( 1, false, basis, cps, lcoords, cellgeo, g );
 
-    const auto &a1 = g.tangent[0], &a2 = g.tangent[1];
-    double J       = g.measure;
-    answer = FloatArray{ ( a1[1] * a2[2] - a1[2] * a2[1] ) / J, ( a1[2] * a2[0] - a1[0] * a2[2] ) / J, ( a1[0] * a2[1] - a1[1] * a2[0] ) / J };
+    // (A_1 x A_2) / J with the area J = |A_1 x A_2|, the measure of evalGeometry
+    const auto a1xa2 = crossProduct( g.tangent[0], g.tangent[1] );
+    double J         = g.measure;
+    answer = FloatArray{ a1xa2[0] / J, a1xa2[1] / J, a1xa2[2] / J };
     return J;
 }
 
