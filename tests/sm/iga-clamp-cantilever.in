@@ -1,5 +1,5 @@
 iga-clamp-cantilever.out
-Clamped quadratic B-spline bending curves (Lagrange, penalty, shifted knots)
+Clamped quadratic B-spline bending curves (element labels, Lagrange, penalty, shifted knots)
 StaticStructural nsteps 1 deltat 1.0 maxiter 30 manrmsteps 1 rtolv 1.e-12 rtolf 1.e-12 nmodules 1
 errorcheck
 domain 2dPlaneStress
@@ -17,16 +17,16 @@ node 9 coords 2 0.0 1.0
 node 10 coords 2 0.25 1.0
 node 11 coords 2 0.75 1.0
 node 12 coords 2 1.0 1.0
-bsplineplanestrainsurfaceelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 3 nlgeo 1
-bsplineplanestrainsurfaceelement 2 nodes 4 5 6 7 8 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 3 nlgeo 1
-bsplineplanestrainsurfaceelement 3 nodes 4 9 10 11 12 crosssect 1 knotvectoru 3 1 2 3 degree 1 2 nip 3 nlgeo 1
+bsplineplanestrainsurfaceelement 20 nodes 4 5 6 7 8 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 3 nlgeo 1
+bsplineplanestrainsurfaceelement 10 nodes 4 1 2 3 4 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 3 nlgeo 1
+bsplineplanestrainsurfaceelement 30 nodes 4 9 10 11 12 crosssect 1 knotvectoru 3 1 2 3 degree 1 2 nip 3 nlgeo 1
 simplesurfacecs 1 material 1
 surfacetensionmat2 1 gamma1 0.0 omega1 1.0 d 1.0
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 2
-igaclampboundaryconditionlagrange 3 loadTimeFunction 1 numel 1 locpos 0.0 bcknotspan 2
-igaclampboundarycondition 4 loadTimeFunction 1 numel 2 locpos 0.0 bcknotspan 2 p 1.e8
-igaclampboundaryconditionlagrange 5 loadTimeFunction 1 numel 3 locpos 0.5 bcknotspan 2
+igaclampboundaryconditionlagrange 3 loadTimeFunction 1 numel 10 locpos 0.0 bcknotspan 2
+igaclampboundarycondition 4 loadTimeFunction 1 numel 20 locpos 0.0 bcknotspan 2 p 1.e8
+igaclampboundaryconditionlagrange 5 loadTimeFunction 1 numel 30 locpos 0.5 bcknotspan 2
 NodalLoad 6 loadTimeFunction 1 dofs 2 1 2 components 2 0.0 -0.01 set 3
 ConstantFunction 1 f(t) 1.0
 Set 1 nodes 12 1 2 3 4 5 6 7 8 9 10 11 12
@@ -34,8 +34,8 @@ Set 2 nodes 3 1 5 9
 Set 3 nodes 3 4 8 12
 #
 # Checked: v2 = 0 at the clamped ends (exact for the Lagrange clamps), the same deflections for the
-# unshifted and the shifted knot vector (elements 1 and 3, values of this code) and the penalty clamp
-# within its error of the Lagrange one.
+# unshifted and shifted knot vectors and the penalty clamp within its error of the Lagrange one.
+# The clamp refers to the input label, regardless of the ordering of the element records.
 #
 #%BEGIN_CHECK% tolerance 1.e-12
 ## Lagrange clamps: v2 = v1 exactly; the shifted knots give the same curve

@@ -1,0 +1,48 @@
+iga-clamp-prolongation.out
+Lagrange and penalty clamps at control points with two weighted masters
+StaticStructural nsteps 1 deltat 1.0 maxiter 30 manrmsteps 1 rtolv 1.e-12 rtolf 1.e-12 nmodules 1
+errorcheck
+domain 2dPlaneStress
+OutputManager tstep_all dofman_all
+ndofman 12 nelem 2 ncrosssect 1 nmat 1 nbc 6 nic 0 nltf 1 nset 4
+node 1 coords 2 0.0 0.0
+GeneralSlaveNode 2 coords 2 0.25 0.0 dofidmask 2 1 2 dofType 2 0 2 MasterSizes 1 2 MasterList 4 10 2 9 2 MasterWeights 2 1 3
+node 3 coords 2 0.75 0.0
+node 4 coords 2 1.0 0.0
+node 5 coords 2 0.0 0.5
+GeneralSlaveNode 6 coords 2 0.25 0.5 dofidmask 2 1 2 dofType 2 0 2 MasterSizes 1 2 MasterList 4 11 2 12 2 MasterWeights 2 2 1
+node 7 coords 2 0.75 0.5
+node 8 coords 2 1.0 0.5
+node 9 coords 2 0.25 0.0 dofidmask 1 2
+node 10 coords 2 0.25 0.0 dofidmask 1 2
+node 11 coords 2 0.25 0.5 dofidmask 1 2
+node 12 coords 2 0.25 0.5 dofidmask 1 2
+bsplineplanestrainsurfaceelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 3 nlgeo 1
+bsplineplanestrainsurfaceelement 2 nodes 4 5 6 7 8 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 3 nlgeo 1
+simplesurfacecs 1 material 1
+surfacetensionmat2 1 gamma1 0.0 omega1 1.0 d 1.0
+BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.0 set 1
+BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 2
+igaclampboundaryconditionlagrange 3 loadTimeFunction 1 numel 1 locpos 0.0 bcknotspan 2
+igaclampboundarycondition 4 loadTimeFunction 1 numel 2 locpos 0.0 bcknotspan 2 p 1.e8
+NodalLoad 5 loadTimeFunction 1 dofs 2 1 2 components 2 0.0 -0.01 set 3
+BoundaryCondition 6 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 4
+ConstantFunction 1 f(t) 1.0
+Set 1 nodes 8 1 2 3 4 5 6 7 8
+Set 2 nodes 2 1 5
+Set 3 nodes 2 4 8
+Set 4 nodes 2 10 12
+# Each free master spans the same physical displacement as its untransformed
+# control point. Both masters see the same physical residual times their
+# respective weights, so equilibrium at the free master implies zero reaction
+# at the prescribed master.
+#%BEGIN_CHECK% tolerance 1.e-12
+#NODE tStep 1 number 2 dof 2 unknown d value 0.0
+#NODE tStep 1 number 3 dof 2 unknown d value -7.5033628116e-03
+#NODE tStep 1 number 4 dof 2 unknown d value -1.2506152457e-02
+#REACTION tStep 1 number 10 dof 2 value 0.0 tolerance 1.e-9
+#NODE tStep 1 number 6 dof 2 unknown d value 0.0 tolerance 1.e-9
+#NODE tStep 1 number 7 dof 2 unknown d value -7.5033628116e-03 tolerance 1.e-9
+#NODE tStep 1 number 8 dof 2 unknown d value -1.2506152457e-02 tolerance 1.e-9
+#REACTION tStep 1 number 12 dof 2 value 0.0 tolerance 1.e-9
+#%END_CHECK%

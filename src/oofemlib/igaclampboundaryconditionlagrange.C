@@ -34,7 +34,6 @@
 
 
 #include "igaclampboundaryconditionlagrange.h"
-#include "set.h"
 #include "domain.h"
 #include "node.h"
 #include "masterdof.h"
@@ -98,31 +97,42 @@ void IGAClampBoundaryConditionLagrange ::assemble( SparseMtrx &answer, TimeStep 
         return;
     }
 
-    auto el = this->giveDomain()->giveElement( this->elementNumber );
-    FloatArray c;
-    IntArray loc_r, loc_c;
-    IGAClampBoundaryCondition ::computeClampVector( c, el, this->localPosition, this->BcKnotSpan );
-    IGAClampBoundaryCondition ::giveSpanLocationArray( loc_r, el, this->BcKnotSpan, r_s );
-    IGAClampBoundaryCondition ::giveSpanLocationArray( loc_c, el, this->BcKnotSpan, c_s );
-
-    // the constraint column c and row c^T coupling the dofs of the clamped knot span and the multiplier
-    FloatMatrix cm( c.giveSize(), 1 ), cmT;
-    for ( int i = 1; i <= c.giveSize(); i++ ) {
-        cm.at( i, 1 ) = scale * c.at( i );
-    }
-    cmT.beTranspositionOf( cm );
-
-    // equation number of the multiplier
     IntArray lambda_r = { r_s.giveDofEquationNumber( *this->lmdm->begin() ) };
     IntArray lambda_c = { c_s.giveDofEquationNumber( *this->lmdm->begin() ) };
+    const bool imposed = this->isImposed( tStep );
+    FloatMatrix column, row;
+    IntArray loc_r, loc_c;
+    if ( imposed ) {
+        auto el = IGAClampBoundaryCondition ::giveClampElement( this->giveDomain(), this->elementNumber );
+        FloatArray c;
+        IntArray spanNodes;
+        IGAClampBoundaryCondition ::computeClampVector( c, spanNodes, el, this->localPosition, this->BcKnotSpan );
+        IGAClampBoundaryCondition ::transformClampVector( c, el, spanNodes );
+        el->giveBoundaryLocationArray( loc_r, spanNodes, r_s );
+        el->giveBoundaryLocationArray( loc_c, spanNodes, c_s );
+
+        column.resize( c.giveSize(), 1 );
+        for ( int i = 1; i <= c.giveSize(); i++ ) {
+            column.at( i, 1 ) = scale * c.at( i );
+        }
+        row.beTranspositionOf( column );
+    } else {
+        // Keep the allocated equation regular while enforcing lambda = 0.
+        column.resize( 1, 1 );
+        column.at( 1, 1 ) = scale;
+    }
 
 #ifdef _OPENMP
     if ( lock ) {
         omp_set_lock( static_cast<omp_lock_t *>( lock ) );
     }
 #endif
-    answer.assemble( loc_r, lambda_c, cm );
-    answer.assemble( lambda_r, loc_c, cmT );
+    if ( imposed ) {
+        answer.assemble( loc_r, lambda_c, column );
+        answer.assemble( lambda_r, loc_c, row );
+    } else {
+        answer.assemble( lambda_r, lambda_c, column );
+    }
 #ifdef _OPENMP
     if ( lock ) {
         omp_unset_lock( static_cast<omp_lock_t *>( lock ) );
@@ -141,25 +151,32 @@ void IGAClampBoundaryConditionLagrange ::assembleVector( FloatArray &answer, Tim
         return;
     }
 
-    auto el = this->giveDomain()->giveElement( this->elementNumber );
-    FloatArray c, u;
-    IntArray loc;
-    IGAClampBoundaryCondition ::computeClampVector( c, el, this->localPosition, this->BcKnotSpan );
-    IGAClampBoundaryCondition ::giveSpanDisplacements( u, el, this->BcKnotSpan, tStep );
-    IGAClampBoundaryCondition ::giveSpanLocationArray( loc, el, this->BcKnotSpan, s );
-
-    // forces lambda c of the multiplier on the span dofs and the residual c . u_span of the constraint
     double lambda = ( *this->lmdm->begin() )->giveUnknown( mode, tStep );
-    FloatArray fe = lambda * c;
-    FloatArray constraint = { c.dotProduct( u ) };
     IntArray lambdaLoc = { s.giveDofEquationNumber( *this->lmdm->begin() ) };
+    const bool imposed = this->isImposed( tStep );
+    FloatArray constraint = { lambda };
+    FloatArray force;
+    IntArray loc;
+    if ( imposed ) {
+        auto el = IGAClampBoundaryCondition ::giveClampElement( this->giveDomain(), this->elementNumber );
+        FloatArray c, u;
+        IntArray spanNodes;
+        IGAClampBoundaryCondition ::computeClampVector( c, spanNodes, el, this->localPosition, this->BcKnotSpan );
+        el->computeBoundaryVectorOf( spanNodes, { D_u, D_v }, VM_Total, tStep, u );
+        constraint.at( 1 ) = c.dotProduct( u );
+        IGAClampBoundaryCondition ::transformClampVector( c, el, spanNodes );
+        force = lambda * c;
+        el->giveBoundaryLocationArray( loc, spanNodes, s );
+    }
 
 #ifdef _OPENMP
     if ( lock ) {
         omp_set_lock( static_cast<omp_lock_t *>( lock ) );
     }
 #endif
-    answer.assemble( fe, loc );
+    if ( imposed ) {
+        answer.assemble( force, loc );
+    }
     answer.assemble( constraint, lambdaLoc );
 #ifdef _OPENMP
     if ( lock ) {
@@ -177,11 +194,11 @@ void IGAClampBoundaryConditionLagrange ::giveLagrangianMultiplierLocationArray( 
 
 void IGAClampBoundaryConditionLagrange ::giveLocationArrays( std ::vector<IntArray> &rows, std ::vector<IntArray> &cols, CharType type, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s )
 {
-    // all dofs of the element (the clamped span is a subset) and the multiplier
-    IntArray r_loc, c_loc;
-    auto elem = this->giveDomain()->giveElement( this->elementNumber );
-    elem->giveLocationArray( r_loc, r_s );
-    elem->giveLocationArray( c_loc, c_s );
+    IntArray spanNodes, r_loc, c_loc;
+    auto elem = IGAClampBoundaryCondition ::giveClampElement( this->giveDomain(), this->elementNumber );
+    elem->giveInterpolation()->giveKnotSpanBasisFuncMask( this->BcKnotSpan, spanNodes );
+    elem->giveBoundaryLocationArray( r_loc, spanNodes, r_s );
+    elem->giveBoundaryLocationArray( c_loc, spanNodes, c_s );
     IntArray lambda_r = { r_s.giveDofEquationNumber( *this->lmdm->begin() ) };
     IntArray lambda_c = { c_s.giveDofEquationNumber( *this->lmdm->begin() ) };
 

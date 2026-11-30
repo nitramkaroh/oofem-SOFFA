@@ -20,22 +20,30 @@ curve whose position is prescribed by ordinary boundary conditions.
 :param:`IGAClampBoundaryConditionLagrange` by a Lagrange multiplier, which is an
 additional degree of freedom introduced by this boundary condition.
 
+The condition is evaluated from the displacements of the control points in the global
+coordinate system and is assembled into the equations of their master degrees of
+freedom. The clamped control points may therefore have a local coordinate system
+(:param:`lcs`) or be slave nodes, also with several weighted masters.
+
 .. record::
 
    :descitem:`IGAClampBoundaryCondition` :elemparam:`num{in}`
    :elemparam:`loadTimeFunction{in}` :elemparam:`numel{in}`
    :elemparam:`locpos{rn}` :elemparam:`bcknotspan{in}` :optelemparam:`p{rn}`
+   :optelemparam:`isimposedtimefunction{in}`
 
 .. record::
 
    :descitem:`IGAClampBoundaryConditionLagrange` :elemparam:`num{in}`
    :elemparam:`loadTimeFunction{in}` :elemparam:`numel{in}`
    :elemparam:`locpos{rn}` :elemparam:`bcknotspan{in}`
+   :optelemparam:`isimposedtimefunction{in}`
 
 **Parameters**
 
 :param:`numel{in}`
-    Number of the clamped IGA curve element (degree at least 1).
+    Label of the clamped IGA curve element, i.e. the number in its input record (degree
+    at least 1). The order of the element records does not matter.
 
 :param:`locpos{rn}`
     The curve parameter :math:`\xi_c` (not a physical coordinate). The element divides
@@ -61,8 +69,15 @@ additional degree of freedom introduced by this boundary condition.
 :param:`loadTimeFunction{in}`
     Required by the record; the clamp itself does not depend on time.
 
-The location is checked when the input is read (element type and degree, the knot span
-and that :param:`locpos` is a finite number inside it).
+:optparam:`isimposedtimefunction{in}`
+    Time function that switches the clamp on and off. In a step where it is zero, the
+    clamp is inactive: the penalty variant adds neither stiffness nor forces, and the
+    Lagrange variant releases the curve and sets its multiplier to zero. Without this
+    parameter the clamp is active in every step.
+
+The location is checked when the input is read: the label must belong to an element, and
+the element type and degree, the knot span and that :param:`locpos` is a finite number
+inside it are checked as well.
 
 Example (curve element 2 with the knots 0 and 1 of degree 2, clamped at its end):
 

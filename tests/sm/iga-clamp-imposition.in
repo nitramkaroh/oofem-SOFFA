@@ -1,0 +1,40 @@
+iga-clamp-imposition.out
+Lagrange and penalty clamps are released and reapplied while the tip displacement is held
+StaticStructural nsteps 3 deltat 1.0 maxiter 30 manrmsteps 1 rtolv 1.e-12 rtolf 1.e-12 nmodules 1
+errorcheck
+domain 2dPlaneStress
+OutputManager tstep_all dofman_all
+ndofman 6 nelem 2 ncrosssect 1 nmat 1 nbc 5 nic 0 nltf 2 nset 3
+node 1 coords 2 0.0 0.0
+node 2 coords 2 0.5 0.0
+node 3 coords 2 1.0 0.0
+node 4 coords 2 0.0 0.5
+node 5 coords 2 0.5 0.5
+node 6 coords 2 1.0 0.5
+bsplineplanestrainsurfaceelement 1 nodes 3 1 2 3 crosssect 1 knotvectoru 2 0.0 1.0 degree 1 2 nip 3 nlgeo 1
+bsplineplanestrainsurfaceelement 2 nodes 3 4 5 6 crosssect 1 knotvectoru 2 0.0 1.0 degree 1 2 nip 3 nlgeo 1
+simplesurfacecs 1 material 1
+surfacetensionmat2 1 gamma1 0.0 omega1 1.0 d 1.0
+BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.0 set 1
+BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 2
+BoundaryCondition 3 loadTimeFunction 1 dofs 1 2 values 1 0.1 set 3
+igaclampboundaryconditionlagrange 4 loadTimeFunction 1 numel 1 locpos 0.0 bcknotspan 2 isimposedtimefunction 2
+igaclampboundarycondition 5 loadTimeFunction 1 numel 2 locpos 0.0 bcknotspan 2 p 1.e8 isimposedtimefunction 2
+ConstantFunction 1 f(t) 1.0
+PiecewiseLinFunction 2 npoints 4 t 4 0 1 2 3 f(t) 4 1 1 0 1
+Set 1 nodes 6 1 2 3 4 5 6
+Set 2 nodes 2 1 4
+Set 3 nodes 2 3 6
+# A quadratic curve with only bending energy becomes straight when unclamped.
+# Its middle control point then has half the prescribed tip displacement.
+# Reapplying the clamp restores the reference tangent at the left endpoint.
+#%BEGIN_CHECK% tolerance 1.e-10
+#NODE tStep 1 number 2 dof 2 unknown d value 0.0
+#NODE tStep 1 number 5 dof 2 unknown d value 0.0 tolerance 1.e-7
+#NODE tStep 2 number 2 dof 2 unknown d value 0.05
+#NODE tStep 2 number 5 dof 2 unknown d value 0.05
+#REACTION tStep 2 number 3 dof 2 value 0.0 tolerance 1.e-9
+#REACTION tStep 2 number 6 dof 2 value 0.0 tolerance 1.e-9
+#NODE tStep 3 number 2 dof 2 unknown d value 0.0
+#NODE tStep 3 number 5 dof 2 unknown d value 0.0 tolerance 1.e-7
+#%END_CHECK%

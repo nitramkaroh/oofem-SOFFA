@@ -43,7 +43,7 @@
 ///@name Input fields for IGAClampBoundaryConditionLagrange
 //@{
 #define _IFT_IGAClampBoundaryConditionLagrange_Name "igaclampboundaryconditionlagrange"
-#define _IFT_IGAClampBoundaryConditionLagrange_ElementNumber "numel" ///< Number of the clamped IGA curve element.
+#define _IFT_IGAClampBoundaryConditionLagrange_ElementNumber "numel" ///< Input label of the clamped IGA curve element.
 #define _IFT_IGAClampBoundaryConditionLagrange_LocalPosition "locpos" ///< Curve parameter xi of the clamp (in the scaled knot range, see IGAClampBoundaryCondition).
 #define _IFT_IGAClampBoundaryConditionLagrange_BcKnotSpan "bcknotspan" ///< Zero-based knot index of the span containing locpos.
 //@}
@@ -55,14 +55,15 @@ namespace oofem {
  * dof manager of this boundary condition. With c = dN/dxi projected to the reference normal n (over the
  * u, v dofs of the control points of the selected knot span) it adds the blocks c and c^T coupling the
  * span dofs and lambda to the stiffness matrix, and lambda c and c . u to the internal forces.
+ * Assembly applies the same master-to-global transformation as for the penalty clamp.
  * These are the derivatives of the term lambda (c . u_span) added to the energy; lambda is the reaction
- * conjugate to the constraint value c . u_span. The lambda-lambda entry of the matrix stays zero (it is
- * only reserved in giveLocationArrays).
+ * conjugate to the constraint value c . u_span. When isimposedtimefunction evaluates to zero,
+ * the coupling disappears and the multiplier equation becomes lambda = 0.
  */
 class OOFEM_EXPORT IGAClampBoundaryConditionLagrange : public ActiveBoundaryCondition
 {
 protected:
-    int elementNumber; ///< IGA curve element on which the condition is imposed.
+    int elementNumber; ///< Input label of the clamped IGA curve element.
     FloatArray localPosition; ///< One curve parameter xi, not a physical coordinate.
     IntArray BcKnotSpan; ///< Zero-based knot-vector index, not the ordinal of the nonzero interval.
     std ::unique_ptr<DofManager> lmdm; ///< Internal dof manager with the Lagrange multiplier.
@@ -83,7 +84,7 @@ public:
         CharType type, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale = 1.0,
         void *lock = nullptr ) override;
 
-    /// Assembles lambda c to the span dofs and the constraint value c . u to the multiplier (InternalForcesVector only).
+    /// Assembles the constraint forces and residual, or just the multiplier residual when inactive.
     void assembleVector( FloatArray &answer, TimeStep *tStep,
         CharType type, ValueModeType mode,
         const UnknownNumberingScheme &s, FloatArray *eNorms = NULL,
@@ -96,7 +97,7 @@ public:
     int giveNumberOfInternalDofManagers() override { return 1; }
     DofManager *giveInternalDofManager( int i ) override { return this->lmdm.get(); }
 
-    /// Location arrays of the coupling blocks (all dofs of the element and the multiplier) and of the multiplier diagonal.
+    /// Location arrays of the span-master coupling blocks and the multiplier diagonal.
     void giveLocationArrays( std ::vector<IntArray> &rows, std ::vector<IntArray> &cols, CharType type, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s ) override;
     /// Equation number of the multiplier.
     void giveLagrangianMultiplierLocationArray( const UnknownNumberingScheme &r_s, IntArray &answer );

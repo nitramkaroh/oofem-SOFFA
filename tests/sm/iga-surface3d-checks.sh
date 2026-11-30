@@ -7,7 +7,7 @@
 # - the bending material (second gradient) needs C1 continuity, degree >= 2 in both directions: it runs on a
 #   biquadratic patch and is rejected on the bilinear patch, with degree 1 in one direction and with a C0 knot;
 # - the anisotropic surface material (3D Lagrange surface elements only) and the IGA clamp (planar curves only)
-#   are rejected;
+#   are rejected, and so is a clamp whose numel is not the label of an element;
 # - the cross section must be a simplesurfacecs, and only nlgeo 1 is implemented.
 # The inputs are generated into a temporary directory, so nothing is written to tests/sm.
 # All displacements are prescribed; the material is evaluated for the reactions.
@@ -40,6 +40,7 @@ MEMBRANE='surfacetensionmat 1 gamma1 0.5 mu 1.0 d 1.0'
 BENDING='surfacetensionmat2 1 gamma1 0.5 omega1 1.0 d 1.0'
 ANISO='anisosurfacetensionmat 1 gamma1 0.4 alpha1 0.15 alphas 0.2 mu 0.3 lambda 0.1 eta 0.17 beta 0.13 p_1 3 0.0 0.0 -1.0 p_2 3 0.0 0.0 1.0 d 1.0'
 CLAMP='igaclampboundarycondition 4 loadTimeFunction 1 numel 1 locpos 0.0 bcknotspan 1 p 1.e8'
+CLAMP_LABEL='igaclampboundarycondition 4 loadTimeFunction 1 numel 2 locpos 0.0 bcknotspan 1 p 1.e8'
 
 # $1 case name, $2 element record, $3 cross section record, $4 material record, $5 extra boundary condition (or empty)
 write_input() {
@@ -219,6 +220,7 @@ write_bending_patch bending-c0-knot "$C0KNOT" "$C0KNOT_NODES"
 expect_existing_error bending-c0-knot 'does not support the second gradient'
 expect_error aniso             "$BILINEAR"   "$SURFACE_CS" "$ANISO"    '' 'needs a 3D Lagrange surface element'
 expect_error clamp             "$BILINEAR"   "$SURFACE_CS" "$MEMBRANE" "$CLAMP" 'planar IGA curve element'
+expect_error clamp-label       "$BILINEAR"   "$SURFACE_CS" "$MEMBRANE" "$CLAMP_LABEL" 'does not match an element label'
 expect_error bulk-cs           "$BILINEAR"   "$BULK_CS"    "$MEMBRANE" '' 'SimpleSurfaceCrossSection'
 expect_error nlgeo-zero        "$NLGEO0"     "$SURFACE_CS" "$MEMBRANE" '' 'only nlgeo 1'
 

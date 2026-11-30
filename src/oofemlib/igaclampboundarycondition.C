@@ -34,10 +34,7 @@
 
 
 #include "igaclampboundarycondition.h"
-#include "set.h"
 #include "domain.h"
-#include "node.h"
-#include "masterdof.h"
 #include "floatmatrix.h"
 #include "unknownnumberingscheme.h"
 #include "sparsemtrx.h"
@@ -84,10 +81,11 @@ void IGAClampBoundaryCondition ::initializeFrom( InputRecord &ir )
 
 void IGAClampBoundaryCondition ::checkClampLocation( Domain *d, int elementNumber, double localPosition, int knotSpan )
 {
-    if ( elementNumber < 1 || elementNumber > d->giveNumberOfElements() ) {
-        OOFEM_ERROR( "numel %d is outside the element range", elementNumber );
+    auto element = d->giveGlobalElement( elementNumber );
+    if ( !element ) {
+        OOFEM_ERROR( "numel %d does not match an element label", elementNumber );
     }
-    auto elem   = dynamic_cast<IGAElement *>( d->giveElement( elementNumber ) );
+    auto elem   = dynamic_cast<IGAElement *>( element );
     auto interp = elem ? dynamic_cast<BSpline2dLineInterpolation *>( elem->giveInterpolation() ) : nullptr;
     if ( !interp ) {
         OOFEM_ERROR( "numel %d must reference a planar IGA curve element", elementNumber );
@@ -112,6 +110,12 @@ void IGAClampBoundaryCondition ::checkClampLocation( Domain *d, int elementNumbe
 }
 
 
+Element *IGAClampBoundaryCondition ::giveClampElement( Domain *d, int elementNumber )
+{
+    return d->giveElement( d->giveElementPlaceInArray( elementNumber ) );
+}
+
+
 void IGAClampBoundaryCondition ::postInitialize()
 {
     ActiveBoundaryCondition ::postInitialize();
@@ -119,70 +123,32 @@ void IGAClampBoundaryCondition ::postInitialize()
 }
 
 
-void IGAClampBoundaryCondition ::computeClampVector( FloatArray &answer, Element *elem, const FloatArray &localPosition, const IntArray &knotSpan )
+void IGAClampBoundaryCondition ::computeClampVector( FloatArray &answer, IntArray &spanNodes, Element *elem,
+    const FloatArray &localPosition, const IntArray &knotSpan )
 {
     auto interp = static_cast<const BSpline2dLineInterpolation *>( elem->giveInterpolation() ); // checked in checkClampLocation
     FEIIGAElementGeometryWrapper gw( elem, &knotSpan );
+    interp->giveKnotSpanBasisFuncMask( knotSpan, spanNodes );
 
-    // normal of the reference curve in the knot span; rows of ders: basis functions and their first
-    // derivatives w.r.t. xi (nonzero functions of the span)
+    // Row 2 of ders holds the first derivatives with respect to xi, one column per span basis function.
     FloatArray normal;
     FloatMatrix ders;
     interp->evalCurveNormal( normal, localPosition, gw );
     interp->evalDerivatives( 1, ders, localPosition, gw );
 
-    // du/dxi = dNdxi_mat * u_span (2 x 2*nnz), c = dNdxi_mat^T n
-    FloatMatrix dNdxi_mat;
-    dNdxi_mat.resize( 2, 2 * ders.giveNumberOfColumns() );
+    answer.resize( 2 * ders.giveNumberOfColumns() );
     for ( int i = 1; i <= ders.giveNumberOfColumns(); i++ ) {
-        dNdxi_mat.at( 1, 2 * i - 1 ) = ders.at( 2, i );
-        dNdxi_mat.at( 2, 2 * i )     = ders.at( 2, i );
-    }
-    answer.beTProductOf( dNdxi_mat, normal );
-}
-
-
-void IGAClampBoundaryCondition ::giveSpanCodeNumbers( IntArray &answer, Element *elem, const IntArray &knotSpan )
-{
-    // all nodes have the dofs of node 1, u and v first (the IGA surface elements have just these two)
-    IntArray mask, nodeDofIDMask;
-    elem->giveDofManDofIDMask( 1, nodeDofIDMask );
-    int nNodeDofs = nodeDofIDMask.giveSize();
-
-    // mask: element node numbers of the nonzero basis functions of the span; node a has the element
-    // code numbers nNodeDofs (a - 1) + 1, + 2, ...
-    elem->giveInterpolation()->giveKnotSpanBasisFuncMask( knotSpan, mask );
-    answer.resize( 2 * mask.giveSize() );
-    for ( int i = 1; i <= mask.giveSize(); i++ ) {
-        answer.at( 2 * i - 1 ) = nNodeDofs * ( mask.at( i ) - 1 ) + 1;
-        answer.at( 2 * i )     = nNodeDofs * ( mask.at( i ) - 1 ) + 2;
+        answer.at( 2 * i - 1 ) = ders.at( 2, i ) * normal.at( 1 );
+        answer.at( 2 * i ) = ders.at( 2, i ) * normal.at( 2 );
     }
 }
 
 
-void IGAClampBoundaryCondition ::giveSpanLocationArray( IntArray &answer, Element *elem, const IntArray &knotSpan, const UnknownNumberingScheme &s )
+void IGAClampBoundaryCondition ::transformClampVector( FloatArray &c, Element *elem, const IntArray &spanNodes )
 {
-    // element code numbers of u_span mapped to equation numbers through the location array of the element
-    IntArray lc, elemLoc;
-    giveSpanCodeNumbers( lc, elem, knotSpan );
-    elem->giveLocationArray( elemLoc, s );
-    answer.resize( lc.giveSize() );
-    for ( int i = 1; i <= lc.giveSize(); i++ ) {
-        answer.at( i ) = elemLoc.at( lc.at( i ) );
-    }
-}
-
-
-void IGAClampBoundaryCondition ::giveSpanDisplacements( FloatArray &answer, Element *elem, const IntArray &knotSpan, TimeStep *tStep )
-{
-    // the entries of u_span picked from the total displacements of the element
-    IntArray lc;
-    FloatArray u;
-    giveSpanCodeNumbers( lc, elem, knotSpan );
-    elem->computeVectorOf( VM_Total, tStep, u );
-    answer.resize( lc.giveSize() );
-    for ( int i = 1; i <= lc.giveSize(); i++ ) {
-        answer.at( i ) = u.at( lc.at( i ) );
+    FloatMatrix masterToGlobal;
+    if ( elem->computeDofTransformationMatrix( masterToGlobal, spanNodes, false ) ) {
+        c.rotatedWith( masterToGlobal, 't' );
     }
 }
 
@@ -196,15 +162,19 @@ void IGAClampBoundaryCondition ::assemble( SparseMtrx &answer, TimeStep *tStep,
     if ( type != TangentStiffnessMatrix && type != SecantStiffnessMatrix && type != ElasticStiffnessMatrix ) {
         return;
     }
+    if ( !this->isImposed( tStep ) ) {
+        return;
+    }
 
-    auto el = this->giveDomain()->giveElement( this->elementNumber );
+    auto el = giveClampElement( this->giveDomain(), this->elementNumber );
     FloatArray c;
-    IntArray loc_r, loc_c;
-    computeClampVector( c, el, this->localPosition, this->BcKnotSpan );
-    giveSpanLocationArray( loc_r, el, this->BcKnotSpan, r_s );
-    giveSpanLocationArray( loc_c, el, this->BcKnotSpan, c_s );
+    IntArray spanNodes, loc_r, loc_c;
+    computeClampVector( c, spanNodes, el, this->localPosition, this->BcKnotSpan );
+    transformClampVector( c, el, spanNodes );
+    el->giveBoundaryLocationArray( loc_r, spanNodes, r_s );
+    el->giveBoundaryLocationArray( loc_c, spanNodes, c_s );
 
-    // penalty matrix p c c^T
+    // Penalty matrix in master equations.
     FloatMatrix ccT;
     ccT.beDyadicProductOf( c, c );
     ccT.times( this->penalty * scale );
@@ -229,19 +199,20 @@ void IGAClampBoundaryCondition ::assembleVector( FloatArray &answer, TimeStep *t
     FloatArray *eNorms,
     void *lock )
 {
-    if ( type != InternalForcesVector ) {
+    if ( type != InternalForcesVector || !this->isImposed( tStep ) ) {
         return;
     }
 
-    auto el = this->giveDomain()->giveElement( this->elementNumber );
+    auto el = giveClampElement( this->giveDomain(), this->elementNumber );
     FloatArray c, u;
-    IntArray loc;
-    computeClampVector( c, el, this->localPosition, this->BcKnotSpan );
-    giveSpanDisplacements( u, el, this->BcKnotSpan, tStep );
-    giveSpanLocationArray( loc, el, this->BcKnotSpan, s );
+    IntArray spanNodes, loc;
+    computeClampVector( c, spanNodes, el, this->localPosition, this->BcKnotSpan );
+    el->computeBoundaryVectorOf( spanNodes, { D_u, D_v }, VM_Total, tStep, u );
+    double residual = c.dotProduct( u );
+    transformClampVector( c, el, spanNodes );
+    el->giveBoundaryLocationArray( loc, spanNodes, s );
 
-    // internal forces p c (c . u_span), the gradient of the penalty energy p/2 (c . u_span)^2
-    FloatArray f = c.dotProduct( u ) * c;
+    FloatArray f = residual * c;
     f.times( this->penalty );
 
 #ifdef _OPENMP
