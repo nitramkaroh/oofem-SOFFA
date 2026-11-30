@@ -147,7 +147,7 @@ public:
     bool hasSameLCS(Node *remote);
 
     bool computeL2GTransformation(FloatMatrix &answer, const IntArray &dofIDArry) override;
-    bool requiresTransformation() override { return ( this->hasLocalCS() || hasSlaveDofs ); }
+    bool requiresTransformation() override { return ( this->hasLocalCS() || DofManager :: requiresTransformation() ); }
     void computeLoadVector(FloatArray &answer, Load *load, CharType type, TimeStep *tStep, ValueModeType mode) override;
 
     /**

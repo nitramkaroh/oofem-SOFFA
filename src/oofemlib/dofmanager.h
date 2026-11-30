@@ -349,6 +349,8 @@ public:
     virtual bool computeM2LTransformation(FloatMatrix &answer, const IntArray &dofIDArry);
     /**
      * Indicates, whether dofManager requires the transformation.
+     * Slave dofs with one primary master and the weight 1 (SimpleSlaveDof) do not require it: their transformation
+     * is the identity and their equation number is the one of the master.
      * @return Nonzero if transformation is necessary, even for single dof.
      */
     virtual bool requiresTransformation();

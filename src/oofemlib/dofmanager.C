@@ -914,7 +914,27 @@ bool DofManager :: computeM2LTransformation(FloatMatrix &answer, const IntArray 
 
 bool DofManager :: requiresTransformation()
 {
-    return this->hasAnySlaveDofs();
+    // A slave dof tied to one primary master with the weight 1 (SimpleSlaveDof) adds a unit row to the transformation,
+    // and the location array already holds the equation number of that master, so the transformation would be the
+    // identity. Skipping it matters when one element holds many nodes (an IGA patch): R^T K R costs 2 n^3 operations.
+    if ( !this->hasAnySlaveDofs() ) {
+        return false;
+    }
+
+    FloatArray masterContribs;
+    for ( Dof *dof: *this ) {
+        if ( dof->isPrimaryDof() ) {
+            continue;
+        }
+        if ( dof->giveNumberOfPrimaryMasterDofs() != 1 ) {
+            return true;
+        }
+        dof->computeDofTransformation(masterContribs);
+        if ( masterContribs.at(1) != 1.0 ) {
+            return true;
+        }
+    }
+    return false;
 }
 
 
