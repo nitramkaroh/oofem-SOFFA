@@ -39,6 +39,7 @@
 #include "mathfem.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -166,6 +167,68 @@ BSplineInterpolation :: initializeFrom(InputRecord &ir)
 
 
 
+namespace {
+// The basis matrix of evalBasis has one row per nonzero function of the knot span and the columns
+//     0                                    N
+//     1 ... nsd                            N_,a   for the parameters a = 0 ... nsd - 1
+//     1 + nsd ... nsd + nsd (nsd + 1) / 2  N_,ab  for the pairs (a, b) of the parameters in the Voigt order (voigtPairs)
+inline int columnOfFirstDerivative( int a )
+{
+    return 1 + a;
+}
+
+inline int columnOfSecondDerivative( int nsd, int pair )
+{
+    return 1 + nsd + pair;
+}
+
+/// A pair (a, b) of the indices of a component of a symmetric second order quantity.
+struct IndexPair {
+    int a, b;
+};
+
+/// Number of independent components of a symmetric dim x dim quantity.
+inline int numberOfVoigtPairs( int dim )
+{
+    return dim * ( dim + 1 ) / 2;
+}
+
+/**
+ * The index pairs of a symmetric dim x dim quantity in the Voigt order, the diagonal first:
+ *     dim = 1: (0,0)
+ *     dim = 2: (0,0) (1,1) (0,1)
+ *     dim = 3: (0,0) (1,1) (2,2) (1,2) (0,2) (0,1)
+ * Both the parameter pairs of the second derivative columns of evalBasis and the coordinate pairs of the columns of
+ * evald2Ndx2 (xx, yy, xy or xx, yy, zz, yz, xz, xy) follow it.
+ */
+inline const IndexPair *voigtPairs( int dim )
+{
+    static const IndexPair pairs1[1] = { { 0, 0 } };
+    static const IndexPair pairs2[3] = { { 0, 0 }, { 1, 1 }, { 0, 1 } };
+    static const IndexPair pairs3[6] = { { 0, 0 }, { 1, 1 }, { 2, 2 }, { 1, 2 }, { 0, 2 }, { 0, 1 } };
+    return dim == 1 ? pairs1 : dim == 2 ? pairs2 : pairs3;
+}
+
+/**
+ * Gradient of the function in row k of the basis with respect to the nCoords coordinates (the chain rule):
+ *     grad N = N_,a A^a,   i.e.   (grad N)_i = sum over the parameters a of N_,a (A^a)_i,
+ * with the dual basis A^a of evalGeometry (A^a . A_b = delta_ab). For a patch filling its space A^a = grad xi_a and
+ * this is the full gradient; for a curve or a surface in space it is the tangential (surface) gradient.
+ */
+inline void gradientOfFunction( const FloatMatrix &basis, int k, int nParams, int nCoords,
+    const std::array<std::array<double, 3>, 3> &dual, double gradN[3] )
+{
+    for ( int i = 0; i < nCoords; i++ ) {
+        double sum = 0.;
+        for ( int a = 0; a < nParams; a++ ) {
+            sum += basis( k, columnOfFirstDerivative( a ) ) * dual[a][i];
+        }
+        gradN[i] = sum;
+    }
+}
+} // namespace
+
+
 IntArray BSplineInterpolation::giveSpans( const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
     const FEIIGAElementGeometryWrapper &gw = static_cast<const FEIIGAElementGeometryWrapper &>( cellgeo );
@@ -237,38 +300,36 @@ void BSplineInterpolation::evalBasis( int nder, const FloatArray &lcoords, const
 void BSplineInterpolation::evalRationalBasis( FloatMatrix &basis, const IntArray &cps, const FloatArray &weights, int nsd, int nder )
 {
     // W = sum w N and its derivatives (W > 0: positive weights, B-splines >= 0 summing to 1), and the rational
-    // functions R = w N / W with their derivatives from R W = w N
-    const int nrow = basis.giveNumberOfRows(), ncol = basis.giveNumberOfColumns(), nsecond = nsd * ( nsd + 1 ) / 2;
-    double W[10] = { 0., 0., 0., 0., 0., 0., 0., 0., 0., 0. };
-    for ( int a = 0; a < nrow; a++ ) {
-        double w = weights.at( cps[a] );
+    // functions R = w N / W with their derivatives from R W = w N. k is the function (row), a and b are parameters.
+    const int nFunctions = basis.giveNumberOfRows(), ncol = basis.giveNumberOfColumns(), nParamPairs = numberOfVoigtPairs( nsd );
+    double W[10] = { 0., 0., 0., 0., 0., 0., 0., 0., 0., 0. }; // W, W_,a, W_,ab in the columns of the basis
+    for ( int k = 0; k < nFunctions; k++ ) {
+        double w = weights.at( cps[k] );
         for ( int c = 0; c < ncol; c++ ) {
-            W[c] += w * basis( a, c );
+            W[c] += w * basis( k, c );
         }
     }
-    // the parametric directions (i, j) of the second derivative columns 1 + nsd + c
-    static const int pa1[1] = { 0 }, pb1[1] = { 0 };
-    static const int pa2[3] = { 0, 1, 0 }, pb2[3] = { 0, 1, 1 };
-    static const int pa3[6] = { 0, 1, 2, 1, 0, 0 }, pb3[6] = { 0, 1, 2, 2, 2, 1 };
-    const int *pa = nsd == 1 ? pa1 : nsd == 2 ? pa2 : pa3, *pb = nsd == 1 ? pb1 : nsd == 2 ? pb2 : pb3;
-    for ( int a = 0; a < nrow; a++ ) {
-        double w     = weights.at( cps[a] );
-        double R     = w * basis( a, 0 ) / W[0];
-        double Ra[3] = { 0., 0., 0. };
+    const IndexPair *paramPairs = voigtPairs( nsd );
+    for ( int k = 0; k < nFunctions; k++ ) {
+        double w     = weights.at( cps[k] );
+        double R     = w * basis( k, 0 ) / W[0];
+        double Ra[3] = { 0., 0., 0. }; // R_,a
         if ( nder >= 1 ) {
-            for ( int i = 0; i < nsd; i++ ) {
-                Ra[i] = ( w * basis( a, 1 + i ) - R * W[1 + i] ) / W[0];
+            for ( int a = 0; a < nsd; a++ ) {
+                const int ca = columnOfFirstDerivative( a );
+                Ra[a] = ( w * basis( k, ca ) - R * W[ca] ) / W[0];
             }
         }
         if ( nder >= 2 ) {
-            for ( int c = 0; c < nsecond; c++ ) {
-                int col = 1 + nsd + c, i = pa[c], j = pb[c];
-                basis( a, col ) = ( w * basis( a, col ) - Ra[i] * W[1 + j] - Ra[j] * W[1 + i] - R * W[col] ) / W[0];
+            for ( int p = 0; p < nParamPairs; p++ ) {
+                const int a = paramPairs[p].a, b = paramPairs[p].b;
+                const int ca = columnOfFirstDerivative( a ), cb = columnOfFirstDerivative( b ), cab = columnOfSecondDerivative( nsd, p );
+                basis( k, cab ) = ( w * basis( k, cab ) - Ra[a] * W[cb] - Ra[b] * W[ca] - R * W[cab] ) / W[0];
             }
         }
-        basis( a, 0 ) = R;
-        for ( int i = 0; nder >= 1 && i < nsd; i++ ) {
-            basis( a, 1 + i ) = Ra[i];
+        basis( k, 0 ) = R;
+        for ( int a = 0; nder >= 1 && a < nsd; a++ ) {
+            basis( k, columnOfFirstDerivative( a ) ) = Ra[a];
         }
     }
 }
@@ -277,7 +338,9 @@ void BSplineInterpolation::evalRationalBasis( FloatMatrix &basis, const IntArray
 void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix &basis, const IntArray &cps, const FloatArray &lcoords,
     const FEICellGeometry &cellgeo, PointGeometry &g ) const
 {
-    const int d = nsd, n = ncoords, nsecond = d * ( d + 1 ) / 2; // locals: stores into g may alias the members for the compiler
+    // Copies of the members nsd and ncoords: the compiler cannot exclude that a store into g changes a member of this
+    // object, so with the members in the loop bounds it would read them again in every iteration.
+    const int nParams = nsd, nCoords = ncoords, nParamPairs = numberOfVoigtPairs( nParams );
     for ( auto &v : g.tangent ) {
         v = { 0., 0., 0. };
     }
@@ -289,20 +352,21 @@ void BSplineInterpolation::evalGeometry( int nder, bool dual, const FloatMatrix 
     }
     g.measure = 0.;
 
-    // tangents A_a = X_,a and for nder = 2 X_,ab summed over the control points of the span
-    for ( int A = 0; A < cps.giveSize(); A++ ) {
-        const auto &X = cellgeo.giveVertexCoordinates( cps[A] );
-        if ( X.giveSize() < n ) {
-            OOFEM_ERROR( "control point %d has %d coordinates, %d are needed", cps[A], X.giveSize(), n );
+    // The tangents A_a = X_,a = sum_k N_k,a X_k and for nder = 2 the second derivatives X_,ab = sum_k N_k,ab X_k, summed
+    // over the functions k of the knot span with the coordinates X_k of their control points (component i).
+    for ( int k = 0; k < cps.giveSize(); k++ ) {
+        const auto &X = cellgeo.giveVertexCoordinates( cps[k] );
+        if ( X.giveSize() < nCoords ) {
+            OOFEM_ERROR( "control point %d has %d coordinates, %d are needed", cps[k], X.giveSize(), nCoords );
         }
-        for ( int a = 0; a < d; a++ ) {
-            for ( int m = 0; m < n; m++ ) {
-                g.tangent[a][m] += basis( A, 1 + a ) * X[m];
+        for ( int a = 0; a < nParams; a++ ) {
+            for ( int i = 0; i < nCoords; i++ ) {
+                g.tangent[a][i] += basis( k, columnOfFirstDerivative( a ) ) * X[i];
             }
         }
-        for ( int p = 0; nder >= 2 && p < nsecond; p++ ) {
-            for ( int m = 0; m < n; m++ ) {
-                g.second[p][m] += basis( A, 1 + d + p ) * X[m];
+        for ( int p = 0; nder >= 2 && p < nParamPairs; p++ ) {
+            for ( int i = 0; i < nCoords; i++ ) {
+                g.second[p][i] += basis( k, columnOfSecondDerivative( nParams, p ) ) * X[i];
             }
         }
     }
@@ -414,22 +478,21 @@ void BSplineInterpolation::evalN( FloatArray &answer, const FloatArray &lcoords,
 
 double BSplineInterpolation::evaldNdx( FloatMatrix &answer, const FloatArray &lcoords, const FEICellGeometry &cellgeo ) const
 {
+    // the parametric derivatives N_,a of the functions of the knot span (rational for NURBS) and the dual basis A^a
     FloatMatrix basis;
     IntArray cps;
     PointGeometry g;
     this->evalBasis( 1, lcoords, cellgeo, basis, cps );
     this->evalGeometry( 1, true, basis, cps, lcoords, cellgeo, g );
 
-    // grad N = N_,a A^a
-    const int d = nsd, n = ncoords, nrow = basis.giveNumberOfRows(); // locals: stores into answer may alias the members
-    answer.resize( nrow, n );
-    for ( int A = 0; A < nrow; A++ ) {
-        for ( int m = 0; m < n; m++ ) {
-            double s = 0.;
-            for ( int a = 0; a < d; a++ ) {
-                s += basis( A, 1 + a ) * g.dual[a][m];
-            }
-            answer( A, m ) = s;
+    // row k of the answer: grad N_k = N_k,a A^a (gradientOfFunction)
+    const int nFunctions = basis.giveNumberOfRows(), nCoords = ncoords; // local copy of the member, see evalGeometry
+    answer.resize( nFunctions, nCoords );
+    for ( int k = 0; k < nFunctions; k++ ) {
+        double gradN[3];
+        gradientOfFunction( basis, k, nsd, nCoords, g.dual, gradN );
+        for ( int i = 0; i < nCoords; i++ ) {
+            answer( k, i ) = gradN[i];
         }
     }
     return g.measure;
@@ -719,60 +782,66 @@ void BSplineInterpolation::evald2Ndx2( FloatMatrix &answer, const FloatArray &lc
     if ( ncoords != 2 && ncoords != 3 ) {
         OOFEM_ERROR( "second derivatives with respect to the coordinates are implemented for 2 and 3 coordinates, not %d", ncoords );
     }
-    // parametric derivatives N, N_,a, N_,ab of the knot span (rational for NURBS) and the geometry with the dual basis
+    // the parametric derivatives N_,a and N_,ab of the functions of the knot span (rational for NURBS) and the geometry
+    // of the map at the point: the second derivatives X_,ab and the dual basis A^a
     FloatMatrix basis;
     IntArray cps;
     PointGeometry g;
     this->evalBasis( 2, lcoords, cellgeo, basis, cps );
     this->evalGeometry( 2, true, basis, cps, lcoords, cellgeo, g );
 
-    // pairs (a, b) of the parameters in the Voigt order of evalBasis, pairs (i, j) of the coordinates in the order of
-    // the answer: xx, yy, xy (two coordinates) or xx, yy, zz, yz, xz, xy (three coordinates)
-    static const int pa1[1] = { 0 }, pb1[1] = { 0 };
-    static const int pa2[3] = { 0, 1, 0 }, pb2[3] = { 0, 1, 1 };
-    static const int pa3[6] = { 0, 1, 2, 1, 0, 0 }, pb3[6] = { 0, 1, 2, 2, 2, 1 };
-    const int *pa = nsd == 1 ? pa1 : nsd == 2 ? pa2 : pa3, *pb = nsd == 1 ? pb1 : nsd == 2 ? pb2 : pb3;
-    const int *ci = ncoords == 2 ? pa2 : pa3, *cj = ncoords == 2 ? pb2 : pb3;
-    const int d = nsd, n = ncoords, nsecond = d * ( d + 1 ) / 2, ncol = n == 2 ? 3 : 6; // locals: stores may alias the members
+    // Derivation (a, b are parameters, i, j coordinates, a repeated parameter is summed over):
+    // differentiating N_,a = grad N . A_a (the chain rule with the tangent A_a = X_,a) once more along b gives
+    //     N_,ab = A_a . H A_b + grad N . X_,ab
+    // with the Hessian H of N, so its components in the tangent basis are
+    //     C_ab = A_a . H A_b = N_,ab - X_,ab . grad N
+    // and, with the dual basis (A^a . A_b = delta_ab),
+    //     H = C_ab A^a x A^b.
+    // C is symmetric, so the sum runs over the Voigt pairs (a, b) of the parameters, a mixed pair standing for both
+    // (a, b) and (b, a):
+    //     H = sum over the pairs of C_ab T_ab,   T_aa = A^a x A^a,   T_ab = A^a x A^b + A^b x A^a (a != b).
+    // The answer holds H_ij for the Voigt pairs (i, j) of the coordinates, without an engineering factor 2. For a curve
+    // or a surface in space H is the tangential (covariant) Hessian, see the header.
+    const int nParams = nsd, nCoords = ncoords; // local copies of the members, see evalGeometry
+    const int nParamPairs = numberOfVoigtPairs( nParams ), nCoordPairs = numberOfVoigtPairs( nCoords );
+    const IndexPair *paramPairs = voigtPairs( nParams ), *coordPairs = voigtPairs( nCoords );
 
-    // A^a x A^b in the columns of the answer, the mixed pairs (a, b) and (b, a) together: the same for all functions
+    // T[p][q] = (T_ab)_ij for the parameter pair p = (a, b) and the coordinate pair q = (i, j); it depends only on the
+    // point, so it is computed once for all functions
     double T[6][6];
-    for ( int p = 0; p < nsecond; p++ ) {
-        const auto &da = g.dual[pa[p]], &db = g.dual[pb[p]];
-        for ( int col = 0; col < ncol; col++ ) {
-            const int i = ci[col], j = cj[col];
-            T[p][col]   = pa[p] == pb[p] ? da[i] * da[j] : da[i] * db[j] + db[i] * da[j];
+    for ( int p = 0; p < nParamPairs; p++ ) {
+        const auto &dualA = g.dual[paramPairs[p].a], &dualB = g.dual[paramPairs[p].b];
+        const bool mixed  = paramPairs[p].a != paramPairs[p].b;
+        for ( int q = 0; q < nCoordPairs; q++ ) {
+            const int i = coordPairs[q].a, j = coordPairs[q].b;
+            T[p][q]     = mixed ? dualA[i] * dualB[j] + dualB[i] * dualA[j] : dualA[i] * dualA[j];
         }
     }
 
-    const int nrow = basis.giveNumberOfRows();
-    answer.resize( nrow, ncol );
-    for ( int A = 0; A < nrow; A++ ) {
-        // grad N = N_,a A^a
-        double gradN[3] = { 0., 0., 0. };
-        for ( int m = 0; m < n; m++ ) {
-            double s = 0.;
-            for ( int a = 0; a < d; a++ ) {
-                s += basis( A, 1 + a ) * g.dual[a][m];
+    // row k of the answer: the Hessian of the function N_k
+    const int nFunctions = basis.giveNumberOfRows();
+    answer.resize( nFunctions, nCoordPairs );
+    for ( int k = 0; k < nFunctions; k++ ) {
+        double gradN[3];
+        gradientOfFunction( basis, k, nParams, nCoords, g.dual, gradN );
+
+        // C_ab = N_,ab - X_,ab . grad N for the parameter pairs p = (a, b)
+        double C[6];
+        for ( int p = 0; p < nParamPairs; p++ ) {
+            double secondDotGrad = 0.; // X_,ab . grad N
+            for ( int i = 0; i < nCoords; i++ ) {
+                secondDotGrad += g.second[p][i] * gradN[i];
             }
-            gradN[m] = s;
+            C[p] = basis( k, columnOfSecondDerivative( nParams, p ) ) - secondDotGrad;
         }
-        // covariant components c_ab = N_,ab - X_,ab . grad N (X_,ab . grad N = Gamma^c_ab N_,c)
-        double c[6];
-        for ( int p = 0; p < nsecond; p++ ) {
-            double dot = 0.;
-            for ( int m = 0; m < n; m++ ) {
-                dot += g.second[p][m] * gradN[m];
+
+        // H_ij = sum over the parameter pairs of C_ab (T_ab)_ij
+        for ( int q = 0; q < nCoordPairs; q++ ) {
+            double sum = 0.;
+            for ( int p = 0; p < nParamPairs; p++ ) {
+                sum += C[p] * T[p][q];
             }
-            c[p] = basis( A, 1 + d + p ) - dot;
-        }
-        // c_ab A^a x A^b
-        for ( int col = 0; col < ncol; col++ ) {
-            double s = 0.;
-            for ( int p = 0; p < nsecond; p++ ) {
-                s += c[p] * T[p][col];
-            }
-            answer( A, col ) = s;
+            answer( k, q ) = sum;
         }
     }
 }
