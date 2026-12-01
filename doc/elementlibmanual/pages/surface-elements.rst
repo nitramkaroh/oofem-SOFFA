@@ -8,6 +8,8 @@ elements. A surface element has no volume of its own: it is defined on the nodes
 boundary, so that the surface deforms together with the bulk, and it takes a surface material (see the surface
 materials in the Material Library Manual) from a :param:`simplesurfacecs` cross section. The elements on this page
 interpolate by Lagrange polynomials and are only :math:`C^0` continuous.
+The IGA surface elements, B-spline and NURBS curves and surfaces which can also carry bending, are described with
+the IGA elements in :ref:`IGASurfaceElements`.
 
 Kinematics
 ----------
@@ -31,7 +33,8 @@ the energy is integrated over the reference surface.
   :math:`xy` plane. :math:`\mathbf{e}_1` is the unit tangent :math:`\mathbf{t}` from node 1 to node 2,
   :math:`\mathbf{e}_2 = \mathbf{e}_z` the out-of-plane direction (the hoop direction of the axisymmetric element),
   and :math:`\mathbf{e}_3 = \mathbf{t} \times \mathbf{e}_z = (t_y, -t_x)` the in-plane normal. It points to the
-  right of the direction from node 1 to node 2, i.e. outwards on a boundary traversed counterclockwise. The
+  right of the direction from node 1 to node 2, i.e. outwards on a boundary traversed counterclockwise, as the
+  normal of the IGA curves. The
   out-of-plane stretch is 1 in plane strain and :math:`r/R = 1 + u_r/R` in axisymmetry. Here :math:`R` is the
   reference radius (the :math:`x` coordinate), :math:`r` is the deformed radius, :math:`u_r` is the radial
   displacement and the axis of rotation is :math:`y`. The axisymmetric element integrates over the surface per
@@ -109,9 +112,11 @@ Planar surface elements
    | Tests/Examples           | `sm/surface-membrane-parameters.in <https://github.com/oofem/oofem/blob/devel/tests/regressi |
    |                          | on/sm/surface-membrane-parameters.in>`_, `sm/surface-calm-reference-load.in <https://github. |
    |                          | com/oofem/oofem/blob/devel/tests/regression/sm/surface-calm-reference-load.in>`_,            |
-   |                          | `sm/surface-input-checks.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/s |
-   |                          | urface-input-checks.sh>`_, `sm/surface-bending-support.sh <https://github.com/oofem/oofem/bl |
-   |                          | ob/devel/tests/regression/sm/surface-bending-support.sh>`_                                   |
+   |                          | `sm/iga-surface-reactions.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/ |
+   |                          | iga-surface-reactions.in>`_, `sm/surface-input-checks.sh <https://github.com/oofem/oofem/blo |
+   |                          | b/devel/tests/regression/sm/surface-input-checks.sh>`_,                                      |
+   |                          | `sm/surface-bending-support.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/s |
+   |                          | m/surface-bending-support.sh>`_                                                              |
    +--------------------------+----------------------------------------------------------------------------------------------+
 
 .. table:: axilinesurface element summary
@@ -137,8 +142,9 @@ Planar surface elements
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Nlgeo                    | 1 (0 stops the analysis).                                                                    |
    +--------------------------+----------------------------------------------------------------------------------------------+
-   | Tests/Examples           | `sm/surface-input-checks.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/s |
-   |                          | urface-input-checks.sh>`_                                                                    |
+   | Tests/Examples           | `sm/iga-surface-reactions.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/ |
+   |                          | iga-surface-reactions.in>`_, `sm/surface-input-checks.sh <https://github.com/oofem/oofem/blo |
+   |                          | b/devel/tests/regression/sm/surface-input-checks.sh>`_                                       |
    +--------------------------+----------------------------------------------------------------------------------------------+
 
 Spatial surface elements
@@ -172,8 +178,9 @@ the figures of :ref:`PlaneStress2d <Planestress2dfig>`, :ref:`QPlaneStress2d <qp
    | Nlgeo                    | 1 (0 stops the analysis).                                                                    |
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Tests/Examples           | `sm/surface-lagrange-3d.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/su |
-   |                          | rface-lagrange-3d.in>`_, `sm/surface-input-checks.sh <https://github.com/oofem/oofem/blob/de |
-   |                          | vel/tests/regression/sm/surface-input-checks.sh>`_                                           |
+   |                          | rface-lagrange-3d.in>`_, `sm/iga-surface3d-quad.in <https://github.com/oofem/oofem/blob/deve |
+   |                          | l/tests/regression/sm/iga-surface3d-quad.in>`_, `sm/surface-input-checks.sh <https://github. |
+   |                          | com/oofem/oofem/blob/devel/tests/regression/sm/surface-input-checks.sh>`_                    |
    +--------------------------+----------------------------------------------------------------------------------------------+
 
 .. table:: quadsurfacequadratic element summary

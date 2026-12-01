@@ -100,9 +100,10 @@ to the surface material and returns the stresses.
     material of the element (:param:`mat`) is used.
 
 :optparam:`thick{rn}`
-    Thickness, required by :param:`lineplanestrainsurface`. The reference integration area is the segment length
-    times this thickness. Use the same thickness in the adjacent plane strain bulk and surface elements.
-    Axisymmetric surfaces integrate per radian and surfaces in space use their reference area.
+    Thickness, required by :param:`lineplanestrainsurface` and :param:`bsplineplanestrainsurfaceelement`. The
+    reference integration area is the curve length times this thickness. Use the same thickness in the adjacent
+    plane strain bulk and surface elements. Axisymmetric surfaces integrate per radian and surfaces in space
+    use their reference area.
 
 The record accepts the other parameters of :ref:`SimpleCS` as well, but the surface elements do not use them.
 

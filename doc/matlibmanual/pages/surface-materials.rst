@@ -10,7 +10,7 @@ have to use :param:`nlgeo` 1.
 The element hands over the surface deformation gradient :math:`\mathbf{F}` (nine components in the order 11, 22, 33,
 23, 13, 12, 32, 31, 21) and the unit normal :math:`\mathbf{N}` of the reference surface, both in the same orthonormal
 frame and with :math:`\mathbf{F}\mathbf{N} = \mathbf{0}`. The Lagrange surface elements use the frame of the element,
-see the elements.
+the IGA surface elements global coordinates.
 With the surface identity :math:`\mathbf{I}_s = \mathbf{I} - \mathbf{N} \otimes \mathbf{N}`, the area ratio
 :math:`J = |\mathrm{cof}(\mathbf{F}) \mathbf{N}|` and the norm :math:`|\mathbf{F}| = \sqrt{\mathbf{F} : \mathbf{F}}`,
 the energy :math:`W` below is per unit area of the reference surface, and the material returns the first
@@ -71,7 +71,7 @@ This material has no bending stiffness and rejects a nonzero :param:`omega`; ben
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | 3dMat, through the surface elements and :param:`simplesurfacecs`                             |
    +--------------------+----------------------------------------------------------------------------------------------+
-   | Elements           | All Lagrange surface elements.                                                               |
+   | Elements           | All surface elements, Lagrange and IGA.                                                      |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Tests/Examples     | `sm/surface-membrane-parameters.in <https://github.com/oofem/oofem/blob/devel/tests/regressi |
    |                    | on/sm/surface-membrane-parameters.in>`_, `sm/surface-lagrange-3d.in <https://github.com/oofe |
@@ -79,6 +79,9 @@ This material has no bending stiffness and rejects a nonzero :param:`omega`; ben
    |                    | `sm/surface-tangent-check.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/ |
    |                    | surface-tangent-check.in>`_, `sm/surface-calm-reference-load.in <https://github.com/oofem/oo |
    |                    | fem/blob/devel/tests/regression/sm/surface-calm-reference-load.in>`_,                        |
+   |                    | `sm/iga-surface-reactions.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/ |
+   |                    | iga-surface-reactions.in>`_, `sm/iga-surface3d-curved.in <https://github.com/oofem/oofem/blo |
+   |                    | b/devel/tests/regression/sm/iga-surface3d-curved.in>`_,                                      |
    |                    | `sm/surface-input-checks.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/s |
    |                    | urface-input-checks.sh>`_                                                                    |
    +--------------------+----------------------------------------------------------------------------------------------+
@@ -105,7 +108,9 @@ and so that of :param:`h0`, follows the orientation of the reference normal give
 orientation needs the opposite :param:`h0` for the same preferred shape.
 
 The bending term needs the second gradient of the deformation, which only :math:`C^1` continuous elements provide.
-The Lagrange surface elements reject this material, even with :math:`\omega = 0`.
+These are the IGA surface elements of degree at least 2 whose interior knots have multiplicities at most the degree
+minus 1 (see the IGA elements in the Element Library Manual); the other surface elements reject this material, even
+with :math:`\omega = 0`.
 
 .. table:: Surface membrane with bending stiffness - summary.
    :name: SurfaceBendingMat_table
@@ -128,9 +133,22 @@ The Lagrange surface elements reject this material, even with :math:`\omega = 0`
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | 3dMat, through the surface elements and :param:`simplesurfacecs`                             |
    +--------------------+----------------------------------------------------------------------------------------------+
-   | Elements           | Only :math:`C^1` continuous elements; the Lagrange surface elements reject it.               |
+   | Elements           | :param:`bsplineplanestrainsurfaceelement`, :param:`bsplineaxisymsurfaceelement`,             |
+   |                    | :param:`bspline3dsurfaceelement` and :param:`nurbs3dsurfaceelement` of degree at least 2     |
+   |                    | with :math:`C^1` continuity.                                                                 |
    +--------------------+----------------------------------------------------------------------------------------------+
-   | Tests/Examples     | `sm/surface-bending-support.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/s |
+   | Tests/Examples     | `sm/iga-surface-bending-curve.in <https://github.com/oofem/oofem/blob/devel/tests/regression |
+   |                    | /sm/iga-surface-bending-curve.in>`_, `sm/iga-surface-rigid.in <https://github.com/oofem/oofe |
+   |                    | m/blob/devel/tests/regression/sm/iga-surface-rigid.in>`_,                                    |
+   |                    | `sm/surface-bending-reference.in <https://github.com/oofem/oofem/blob/devel/tests/regression |
+   |                    | /sm/surface-bending-reference.in>`_, `sm/iga-surface3d-bending.in <https://github.com/oofem/ |
+   |                    | oofem/blob/devel/tests/regression/sm/iga-surface3d-bending.in>`_,                            |
+   |                    | `sm/iga-surface3d-bending-extruded.in <https://github.com/oofem/oofem/blob/devel/tests/regre |
+   |                    | ssion/sm/iga-surface3d-bending-extruded.in>`_,                                               |
+   |                    | `sm/iga-nurbs-surface3d-bending.in <https://github.com/oofem/oofem/blob/devel/tests/regressi |
+   |                    | on/sm/iga-nurbs-surface3d-bending.in>`_, `sm/surface-tangent-check.in <https://github.com/oo |
+   |                    | fem/oofem/blob/devel/tests/regression/sm/surface-tangent-check.in>`_,                        |
+   |                    | `sm/surface-bending-support.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/s |
    |                    | m/surface-bending-support.sh>`_                                                              |
    +--------------------+----------------------------------------------------------------------------------------------+
 
