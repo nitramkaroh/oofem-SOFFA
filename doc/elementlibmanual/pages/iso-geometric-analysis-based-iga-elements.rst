@@ -20,6 +20,7 @@ Common record
    :optelemparam:`crossSect{in}` :elemparam:`degree{ia}` :elemparam:`knotvectoru{ra}`
    :optelemparam:`knotvectorv{ra}` :optelemparam:`knotvectorw{ra}` :optelemparam:`knotmultiplicityu{ia}`
    :optelemparam:`knotmultiplicityv{ia}` :optelemparam:`knotmultiplicityw{ia}` :optelemparam:`nip{in}`
+   :optelemparam:`numexp{in}`
 
 :descitem:`IGAElement` is one of the element keywords described below, which may add parameters of their own.
 
@@ -52,6 +53,10 @@ Common record
     exist for 1 to 8, 16, 24, 32 and 64 points per direction. The default can under-integrate a patch. For a
     polynomial patch, :math:`p+1` points per direction is a starting point, where :math:`p` is the largest degree.
     Check quadrature convergence for curved, rational or nonlinear problems.
+
+:optparam:`numexp{in}`
+    Number of VTK sample points per knot span and parametric direction. This field applies to the B-spline and
+    NURBS elements with composite VTK export (default 2, at least 2). See :ref:`IGAVTKExport`.
 
 For a tensor-product patch, the number of basis functions, and so of control points, in a direction is the number
 of knots counted with their multiplicities minus :math:`p+1`. For degree 2, ``knotvectoru 3 0 0.5 1`` gives the knots
@@ -100,7 +105,8 @@ Plane stress patches
    |                          | n/sm/ex-bspline-02.in>`_, `sm/ex-bspline-gpcoords.in <https://github.com/oofem/oofem/blob/de |
    |                          | vel/tests/regression/sm/ex-bspline-gpcoords.in>`_ with                                       |
    |                          | `sm/ex-bspline-gpcoords.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/ex |
-   |                          | -bspline-gpcoords.sh>`_                                                                      |
+   |                          | -bspline-gpcoords.sh>`_, `sm/iga-vtk-export.sh <https://github.com/oofem/oofem/blob/devel/te |
+   |                          | sts/regression/sm/iga-vtk-export.sh>`_                                                       |
    +--------------------------+----------------------------------------------------------------------------------------------+
 
 .. table:: nurbsplanestresselement element summary
@@ -127,7 +133,8 @@ Plane stress patches
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Nlgeo                    | 0 (:param:`nlgeo` is not read).                                                              |
    +--------------------------+----------------------------------------------------------------------------------------------+
-   | Tests/Examples           | \-                                                                                           |
+   | Tests/Examples           | `sm/iga-vtk-export.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/iga-vtk |
+   |                          | -export.sh>`_                                                                                |
    +--------------------------+----------------------------------------------------------------------------------------------+
 
 .. table:: tsplineplanestresselement element summary
@@ -160,6 +167,9 @@ Plane stress patches
    | CS properties            | The thickness of the cross section multiplies the volume.                                    |
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Nlgeo                    | 0 (:param:`nlgeo` is not read).                                                              |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Features                 | Exclude this element from :param:`vtkxml` with :param:`regionsets` (see                      |
+   |                          | :ref:`IGAVTKExport`).                                                                        |
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Tests/Examples           | `sm/iga-tspline-nip.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/iga-ts |
    |                          | pline-nip.in>`_, `sm/iga-tspline-checks.sh <https://github.com/oofem/oofem/blob/devel/tests/ |
@@ -195,5 +205,29 @@ Solid patches
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Tests/Examples           | `sm/ex3d-nurbs-01.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/ex3d-nur |
    |                          | bs-01.in>`_, `sm/ex3d-nurbs-02.in <https://github.com/oofem/oofem/blob/devel/tests/regressio |
-   |                          | n/sm/ex3d-nurbs-02.in>`_                                                                     |
+   |                          | n/sm/ex3d-nurbs-02.in>`_, `sm/iga-vtk-export-3d.sh <https://github.com/oofem/oofem/blob/deve |
+   |                          | l/tests/regression/sm/iga-vtk-export-3d.sh>`_                                                |
    +--------------------------+----------------------------------------------------------------------------------------------+
+
+.. _IGAVTKExport:
+
+VTK export
+----------
+
+The composite VTK export (:param:`vtkxml`) of the B-spline and NURBS elements samples each knot span in
+:param:`numexp` points per parametric direction, equally spaced in the parameters and including the ends of the
+span, and connects them by quadrilaterals (two parametric directions) or hexahedra (:param:`nurbs3delement`). A
+larger :param:`numexp` follows a curved geometry more closely.
+Exclude :param:`tsplineplanestresselement` from :param:`vtkxml` by selecting sets of supported elements with
+:param:`regionsets`. An export region containing a T-spline element stops with an unsupported-geometry error.
+Omit :param:`numexp` from the T-spline element record.
+
+* The positions and the primary variable DisplacementVector are interpolated from the control points. Other
+  primary variables stop the analysis.
+* The composite patch exporter writes zeros for requested internal variables and cell variables.
+* The :param:`ipvars` output of :param:`vtkxml` uses the default integration rule, which is the first knot span
+  of an IGA patch. Use :param:`gpexportmodule` for Gauss-point values in all spans.
+* A hexahedron of a left-handed parametrization is written with the reversed vertex order, so that its volume is
+  positive. The exporter checks the signed Jacobian at the corners, the eight Gauss points and the centre.
+  If a sampled Jacobian is nonpositive in the chosen orientation, or the orientation cannot be determined, a
+  warning asks for a larger :param:`numexp`. The check samples the geometry at these points only.
