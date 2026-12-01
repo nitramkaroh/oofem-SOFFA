@@ -20,7 +20,7 @@ Common record
    :optelemparam:`crossSect{in}` :elemparam:`degree{ia}` :elemparam:`knotvectoru{ra}`
    :optelemparam:`knotvectorv{ra}` :optelemparam:`knotvectorw{ra}` :optelemparam:`knotmultiplicityu{ia}`
    :optelemparam:`knotmultiplicityv{ia}` :optelemparam:`knotmultiplicityw{ia}` :optelemparam:`nip{in}`
-   :optelemparam:`numexp{in}`
+   :optelemparam:`nlgeo{in}` :optelemparam:`numexp{in}`
 
 :descitem:`IGAElement` is one of the element keywords described below, which may add parameters of their own.
 
@@ -54,6 +54,14 @@ Common record
     polynomial patch, :math:`p+1` points per direction is a starting point, where :math:`p` is the largest degree.
     Check quadrature convergence for curved, rational or nonlinear problems.
 
+:optparam:`nlgeo{in}`
+    For elements that read it, 0 selects small strains (the default) and 1 selects large strains, using the
+    deformation gradient :math:`\mathbf{F}` and first Piola-Kirchhoff stress :math:`\mathbf{P}`. Use the total
+    Lagrangian formulation for these large-strain elements: ``nonlinform 1`` in the engineering model record
+    (the default). The element rejects ``nlgeo 1`` with the updated Lagrangian option ``nonlinform 2``. See
+    :doc:`geometric-nonlinear-analysis`. Elements that require large strains need an explicit ``nlgeo 1``.
+    Plane stress IGA elements read no :param:`nlgeo` field and warn of an unread token if it is given.
+
 :optparam:`numexp{in}`
     Number of VTK sample points per knot span and parametric direction. This field applies to the B-spline and
     NURBS elements with composite VTK export (default 2, at least 2). See :ref:`IGAVTKExport`.
@@ -61,12 +69,12 @@ Common record
 For a tensor-product patch, the number of basis functions, and so of control points, in a direction is the number
 of knots counted with their multiplicities minus :math:`p+1`. For degree 2, ``knotvectoru 3 0 0.5 1`` gives the knots
 :math:`0, 0, 0, 0.5, 1, 1, 1`, i.e. two knot spans and :math:`7 - 3 = 4` control points in :math:`u`.
-A plane stress patch with :math:`4 \times 3` control points (degree 2 in both directions, two knot spans in
-:math:`u` and one in :math:`v`) and :math:`3 \times 3` Gauss points in each knot span is
+A plane strain patch with :math:`4 \times 3` control points (degree 2 in both directions, two knot spans in
+:math:`u` and one in :math:`v`), :math:`3 \times 3` Gauss points in each knot span and large strains is
 
 .. code-block:: none
 
-   bsplineplanestresselement 1 nodes 12 1 2 3 4 5 6 7 8 9 10 11 12 crossSect 1 degree 2 2 2 knotvectoru 3 0. 0.5 1. knotvectorv 2 0. 1. nip 9
+   bsplineplanestrainelement 1 nodes 12 1 2 3 4 5 6 7 8 9 10 11 12 crossSect 1 degree 2 2 2 knotvectoru 3 0. 0.5 1. knotvectorv 2 0. 1. nip 9 nlgeo 1
 
 Give loads as nodal forces in the control points. Such a force is conjugate to a displacement coefficient: for a
 distributed reference traction :math:`\mathbf{t}`, the consistent force in control point :math:`A` is
@@ -120,7 +128,8 @@ Plane stress patches
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Specific parameters      | :elemparam:`weights{ra}`                                                                     |
    +--------------------------+----------------------------------------------------------------------------------------------+
-   | Parameters               | :param:`weights`: one weight per control point, in the order of the nodes, positive.         |
+   | Parameters               | :param:`weights`: one weight per control point, in the order of the nodes, positive. The     |
+   |                          | number of weights is checked, and they have to be finite and positive.                       |
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Unknowns                 | Two dofs (u-displacement, v-displacement) in each control point.                             |
    +--------------------------+----------------------------------------------------------------------------------------------+
@@ -176,6 +185,71 @@ Plane stress patches
    |                          | regression/sm/iga-tspline-checks.sh>`_                                                       |
    +--------------------------+----------------------------------------------------------------------------------------------+
 
+Plane strain and axisymmetric patches
+-------------------------------------
+
+.. table:: bsplineplanestrainelement element summary
+   :name: bsplineplanestrainelementsummary
+   :widths: 26 94
+
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Keyword                  | bsplineplanestrainelement                                                                    |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Description              | B-spline patch in plane strain                                                               |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Specific parameters      | \-                                                                                           |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Unknowns                 | Two dofs (u-displacement, v-displacement) in each control point.                             |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Approximation            | B-splines of the degrees :param:`degree` (two values), the same for the geometry and the     |
+   |                          | displacements.                                                                               |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Integration              | :param:`nip` Gauss points in each knot span.                                                 |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | CS properties            | The thickness of the cross section multiplies the volume.                                    |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Nlgeo                    | 0 or 1.                                                                                      |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Features                 | Second gradient materials, see :ref:`IGASecondGradient`.                                     |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Tests/Examples           | `sm/iga-bulk-gradient-affine.in <https://github.com/oofem/oofem/blob/devel/tests/regression/ |
+   |                          | sm/iga-bulk-gradient-affine.in>`_, `sm/iga-bulk-gradient-nonaffine.in <https://github.com/oo |
+   |                          | fem/oofem/blob/devel/tests/regression/sm/iga-bulk-gradient-nonaffine.in>`_                   |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+
+.. table:: bsplineaxisymelement element summary
+   :name: bsplineaxisymelementsummary
+   :widths: 26 94
+
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Keyword                  | bsplineaxisymelement                                                                         |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Description              | Axisymmetric B-spline patch: :math:`x` is the radius and :math:`y` the axis of rotation, as  |
+   |                          | for the other axisymmetric elements                                                          |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Specific parameters      | \-                                                                                           |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Unknowns                 | Two dofs (radial u-displacement, axial v-displacement) in each control point.                |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Approximation            | B-splines of the degrees :param:`degree` (two values), the same for the geometry and the     |
+   |                          | displacements. The hoop stretch is :math:`r/R = 1 + u_r/R`, with reference radius :math:`R`, |
+   |                          | deformed radius :math:`r` and radial displacement :math:`u_r`. The material is evaluated in  |
+   |                          | the full 3D mode.                                                                            |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Integration              | :param:`nip` Gauss points in each knot span, where the radius has to be positive. The volume |
+   |                          | is taken per radian, :math:`r \, \mathrm{d}r \, \mathrm{d}y`.                                |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | CS properties            | The thickness of the cross section is not used.                                              |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Nlgeo                    | 1 (0 stops the analysis).                                                                    |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Features                 | Second gradient materials, see :ref:`IGASecondGradient`.                                     |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Tests/Examples           | `sm/iga-bulk-gradient-affine.in <https://github.com/oofem/oofem/blob/devel/tests/regression/ |
+   |                          | sm/iga-bulk-gradient-affine.in>`_, `sm/iga-bulk-gradient-nonaffine.in <https://github.com/oo |
+   |                          | fem/oofem/blob/devel/tests/regression/sm/iga-bulk-gradient-nonaffine.in>`_                   |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+
 Solid patches
 -------------
 
@@ -190,7 +264,8 @@ Solid patches
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Specific parameters      | :elemparam:`weights{ra}`                                                                     |
    +--------------------------+----------------------------------------------------------------------------------------------+
-   | Parameters               | :param:`weights`: one weight per control point, in the order of the nodes, positive.         |
+   | Parameters               | :param:`weights`: one weight per control point, in the order of the nodes, positive. The     |
+   |                          | number of weights is checked, and they have to be finite and positive.                       |
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Unknowns                 | Three dofs (u-displacement, v-displacement, w-displacement) in each control point.           |
    +--------------------------+----------------------------------------------------------------------------------------------+
@@ -201,13 +276,52 @@ Solid patches
    +--------------------------+----------------------------------------------------------------------------------------------+
    | CS properties            | \-                                                                                           |
    +--------------------------+----------------------------------------------------------------------------------------------+
-   | Nlgeo                    | 0 (:param:`nlgeo` is not read).                                                              |
+   | Nlgeo                    | 0 or 1.                                                                                      |
+   +--------------------------+----------------------------------------------------------------------------------------------+
+   | Features                 | Second gradient materials, see :ref:`IGASecondGradient`.                                     |
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Tests/Examples           | `sm/ex3d-nurbs-01.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/ex3d-nur |
    |                          | bs-01.in>`_, `sm/ex3d-nurbs-02.in <https://github.com/oofem/oofem/blob/devel/tests/regressio |
-   |                          | n/sm/ex3d-nurbs-02.in>`_, `sm/iga-vtk-export-3d.sh <https://github.com/oofem/oofem/blob/deve |
-   |                          | l/tests/regression/sm/iga-vtk-export-3d.sh>`_                                                |
+   |                          | n/sm/ex3d-nurbs-02.in>`_, `sm/iga-nurbs3d-nlgeo-homogeneous.in <https://github.com/oofem/oof |
+   |                          | em/blob/devel/tests/regression/sm/iga-nurbs3d-nlgeo-homogeneous.in>`_,                       |
+   |                          | `sm/iga-nurbs3d-nlgeo-curved.in <https://github.com/oofem/oofem/blob/devel/tests/regression/ |
+   |                          | sm/iga-nurbs3d-nlgeo-curved.in>`_, `sm/iga-nurbs3d-nlgeo-lspace.in <https://github.com/oofem |
+   |                          | /oofem/blob/devel/tests/regression/sm/iga-nurbs3d-nlgeo-lspace.in>`_,                        |
+   |                          | `sm/iga-nurbs3d-gradient-axisym.in <https://github.com/oofem/oofem/blob/devel/tests/regressi |
+   |                          | on/sm/iga-nurbs3d-gradient-axisym.in>`_, `sm/iga-nurbs3d-checks.sh <https://github.com/oofem |
+   |                          | /oofem/blob/devel/tests/regression/sm/iga-nurbs3d-checks.sh>`_,                              |
+   |                          | `sm/iga-vtk-export-3d.sh <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/iga- |
+   |                          | vtk-export-3d.sh>`_                                                                          |
    +--------------------------+----------------------------------------------------------------------------------------------+
+
+.. _IGASecondGradient:
+
+Second gradient materials
+-------------------------
+
+Some materials depend also on the gradient of the deformation gradient, :math:`W(\mathbf{F}, \nabla\mathbf{F})`:
+:param:`gradientsimopistermat` and :param:`gradientmooneyrivlin` (see the hyperelastic materials in the Material
+Library Manual). The elements :param:`bsplineplanestrainelement`, :param:`bsplineaxisymelement` and
+:param:`nurbs3delement` support them: the element recognizes such a material from its cross section, evaluates
+:math:`\nabla\mathbf{F}` from the second derivatives of the basis functions and adds the virtual work of the
+second order stress :math:`\mathbf{A} = \partial W / \partial \nabla\mathbf{F}` to that of :math:`\mathbf{P}`.
+The analysis stops unless
+
+* :param:`nlgeo` is 1,
+* the patch is :math:`C^1` continuous: the degree is at least 2 and every interior knot has a multiplicity of at
+  most :math:`p-1`, in every parametric direction,
+* all integration points of the element have a second gradient material.
+
+Use the listed bulk elements for the gradient bulk materials and the listed surface elements for bending.
+The continuity check applies inside each patch. Sharing boundary control points with a compatible trace basis
+ties the displacement values. The first derivatives across patch boundaries require compatible constraints
+relating the control points on both sides.
+
+Symmetry conditions have to keep the slope as well. Where a coordinate plane of symmetry cuts the patch
+perpendicularly, the control points in the plane get a zero normal displacement, and the control points of the
+next row get the in-plane displacements of their neighbours in the plane (simple slave dofs, ``doftype 1`` with
+``mastermask`` in the node records). Example: ``iga-nurbs3d-gradient-axisym.in``, a quarter of a tube cut by two
+planes.
 
 .. _IGAVTKExport:
 

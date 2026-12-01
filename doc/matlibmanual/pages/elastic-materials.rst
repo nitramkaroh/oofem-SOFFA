@@ -243,6 +243,26 @@ Bi-linear material model for 1D elasticity, with different elastic moduli in ten
    | Features           | Adaptivity support                                                                           |
    +--------------------+----------------------------------------------------------------------------------------------+
 
+.. _hyperelastic_volumetric_energy:
+
+Volumetric energy of the hyperelastic materials
+-----------------------------------------------
+
+The materials :param:`SimoPisterMat`, :param:`MooneyRivlinCompressibleMat` and :param:`OgdenCompressibleMat` (and the
+second gradient materials in :ref:`hyperelastic_second_gradient`) share the volumetric term :math:`U(J)`, with
+input parameter :math:`K` and :math:`J = \det \mathbf{F}`. The optional parameter
+:param:`type` chooses it:
+
+.. math::
+
+   U(J) = \frac{K}{2} (\ln J)^2 \ \ (\mathrm{type} = 0,\ \mathrm{the\ default}), \qquad
+   U(J) = \frac{K}{4} \left( J^2 - 1 - 2 \ln J \right) \ \ (\mathrm{type} = 1).
+
+Both choices give :math:`U''(1)=K`. In Mooney–Rivlin and Ogden the rest of the energy is isochoric, so
+:math:`K` is the small-strain bulk modulus. In Simo–Pister the shear term also responds to volume changes.
+With the default constant volumetric coefficient, :math:`K` is the Lamé parameter :math:`\lambda` and the
+small-strain bulk modulus is :math:`K+2G/3`. Values of :param:`type` other than 0 or 1 stop the analysis.
+
 .. _hyperelastic_material_simo_pister_material:
 
 Hyperelastic material - Simo-Pister Material
@@ -253,15 +273,23 @@ This material model can describe elastic behavior at large strains. A hyperelast
 .. math::
    :label: freeEnergy
 
-   \rho_0 \psi = \frac{1}{4} \left(K - \frac{2}{3}G \right) \left( J^2 - 2 \ln J - 1 \right) + G \left(\mathbf{E} : \mathbf{I} - \ln J \right)
+   \rho_0 \psi = G \left( \frac{1}{2} \mathrm{tr}\, \mathbf{C} - \frac{3}{2} - \ln J \right) + f(t)\, U(J)
 
-where :math:`K` is the bulk modulus, :math:`G` is the shear modulus, :math:`J` is the Jacobian (determinant of the deformation gradient, corresponding to the ratio of the current and initial volume), and :math:`\mathbf{E}` is the Green-Lagrange strain. Then, the stress-strain law can be derived from (:eq:`freeEnergy`) as
+where :math:`G` is the shear modulus, :math:`\mathbf{C} = \mathbf{F}^T \mathbf{F}` the right Cauchy-Green tensor,
+:math:`J` the Jacobian (determinant of the deformation gradient, corresponding to the ratio of the current and
+initial volume), and :math:`U(J)` the volumetric term with parameter :math:`K`, chosen by :param:`type` (see
+:ref:`hyperelastic_volumetric_energy`). The optional :param:`bulk_ltf` scales :math:`U(J)` by :math:`f(t)`
+evaluated at the intrinsic time of the step. With no function (default), :math:`f=1`. At fixed time the Lamé
+parameter of the linearized material is :math:`f(t)K` and the bulk modulus is :math:`f(t)K+2G/3`. The stress
+follows from
+(:eq:`freeEnergy`) as
 
 .. math::
 
-   \mathbf{S} = \rho_0 \frac{\partial \psi}{\partial \mathbf{E}} = \frac{1}{2}\left(K - \frac{2}{3}G \right) \left(J^2 - 1 \right)\mathbf{C}^{-1} + G \left(\mathbf{I} -\mathbf{C}^{-1} \right)
+   \mathbf{S} = 2 \rho_0 \frac{\partial \psi}{\partial \mathbf{C}} = G \left(\mathbf{I} -\mathbf{C}^{-1} \right) + f(t)\, J\, U'(J)\, \mathbf{C}^{-1}
 
-where :math:`\mathbf{S}` is the second Piola-Kirchhoff stress, :math:`\mathbf{E}` is the Green-Lagrange strain, and :math:`\mathbf{C}` is the right Cauchy-Green tensor.
+where :math:`\mathbf{S}` is the second Piola-Kirchhoff stress; :math:`J U'(J) = K \ln J` for :param:`type` 0 and
+:math:`\frac{K}{2} (J^2 - 1)` for :param:`type` 1.
 
 The model description and parameters are summarized in :numref:`hyperElMat_table`.
 
@@ -273,12 +301,15 @@ The model description and parameters are summarized in :numref:`hyperElMat_table
    | Description        | Hyperelastic material                                                                        |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Record Format      | :descitem:`SimoPisterMat` :elemparam:`in` :elemparam:`d{rn}` :elemparam:`K{rn}`              |
-   |                    | :elemparam:`G{rn}`                                                                           |
+   |                    | :elemparam:`G{rn}` :optelemparam:`type{in}` :optelemparam:`bulk_ltf{in}`                     |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Parameters         | - material number                                                                            |
    |                    | - :param:`d` material density                                                                |
-   |                    | - :param:`K` bulk modulus                                                                    |
+   |                    | - :param:`K` Lamé parameter in the unscaled model                                            |
    |                    | - :param:`G` shear modulus                                                                   |
+   |                    | - :param:`type` volumetric energy, 0 (default) or 1, see                                     |
+   |                    |   :ref:`hyperelastic_volumetric_energy`                                                      |
+   |                    | - :param:`bulk_ltf` time function scaling the volumetric energy (default none)               |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | 3dMat                                                                                        |
    +--------------------+----------------------------------------------------------------------------------------------+
@@ -302,6 +333,8 @@ The Mooney-Rivlin strain energy function is expressed by
 where :math:`C_1` and :math:`C_2` are material constants, :math:`K` is the bulk modulus, :math:`J` is the Jacobian (determinant of the deformation gradient, corresponding to the ratio of the current and initial volume),  :math:`\bar{I}_1 = J^{-\frac{2}{3}} I_1`, :math:`\bar{I}_2 = J^{-\frac{2}{3}} I_2`, 
 where :math:`I_1` and :math:`I_2` are the first and the second principal invariants of the right Cauchy-Green deformation tensor :math:`\mathbf{C}`.
 Compressible neo-Hookean material model is obtained by setting :math:`C_2 = 0`.
+The volumetric term :math:`\frac{1}{2}K (\ln J)^2` is the default; :param:`type` 1 replaces it by the quadratic one,
+see :ref:`hyperelastic_volumetric_energy` (the formulas below are those of the default).
 Then stress-strain law can be derived from (:eq:`freeEnergyMR`) as
 
 .. math::
@@ -348,13 +381,15 @@ The model description and parameters are summarized in :numref:`MooneyRivlin_tab
    | Description        | Mooney-Rivlin                                                                                |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Record Format      | :descitem:`MooneyRivlinCompressibleMat` :elemparam:`in` :elemparam:`d{rn}`                   |
-   |                    | :elemparam:`K{rn}` :elemparam:`C1{rn}` :elemparam:`C2{rn}`                                   |
+   |                    | :elemparam:`K{rn}` :elemparam:`C1{rn}` :elemparam:`C2{rn}` :optelemparam:`type{in}`          |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Parameters         | - material number                                                                            |
    |                    | - :param:`d` material density                                                                |
    |                    | - :param:`K` bulk modulus                                                                    |
    |                    | - :param:`C1` material constant                                                              |
    |                    | - :param:`C2` material constant                                                              |
+   |                    | - :param:`type` volumetric energy, 0 (default) or 1, see                                     |
+   |                    |   :ref:`hyperelastic_volumetric_energy`                                                      |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | 3dMat, PlaneStrain                                                                           |
    +--------------------+----------------------------------------------------------------------------------------------+
@@ -391,7 +426,7 @@ The Ogden strain energy function is expressed by
 
    \rho_0 \psi = \sum_{I=1}^N \frac{\mu_I}{\alpha_I} \left( \bar{\lambda}_1^{\alpha_I}+\bar{\lambda}_2^{\alpha_I}+\bar{\lambda}_3^{\alpha_I}-3\right)+ U(J)
 
-where :math:`\mu_I` and :math:`\alpha_I` are material constants, :math:`U(J)` is the volumetric part of energy, :math:`J` is the Jacobian (determinant of the deformation gradient, corresponding to the ratio of the current and initial volume),  :math:`\bar{\lambda}_i = J^{-\frac{1}{3}} {\lambda}_i` are the deviatoric stretches.
+where :math:`\mu_I` and :math:`\alpha_I` are material constants, :math:`U(J)` is the volumetric part of energy (see :ref:`hyperelastic_volumetric_energy`), :math:`J` is the Jacobian (determinant of the deformation gradient, corresponding to the ratio of the current and initial volume),  :math:`\bar{\lambda}_i = J^{-\frac{1}{3}} {\lambda}_i` are the deviatoric stretches.
 
 The model description and parameters are summarized in :numref:`CompressibleOgden_table`.
 
@@ -403,13 +438,15 @@ The model description and parameters are summarized in :numref:`CompressibleOgde
    | Description                               | Ogden material                                                                               |
    +-------------------------------------------+----------------------------------------------------------------------------------------------+
    | Record Format                             | :descitem:`OgdenCompressibleMat` :elemparam:`in` :elemparam:`d{rn}` :elemparam:`K{rn}`       |
-   |                                           | :elemparam:`alpha{ra}` :elemparam:`mu{ra}`                                                   |
+   |                                           | :elemparam:`alpha{ra}` :elemparam:`mu{ra}` :optelemparam:`type{in}`                          |
    +-------------------------------------------+----------------------------------------------------------------------------------------------+
    | Parameters                                | - material number                                                                            |
    |                                           | - :param:`d` material density                                                                |
    |                                           | - :param:`K` bulk modulus                                                                    |
    |                                           | - :param:`alpha` array of material constants                                                 |
    |                                           | - :param:`mu` array of material constants                                                    |
+   |                                           | - :param:`type` volumetric energy, 0 (default) or 1, see                                     |
+   |                                           |   :ref:`hyperelastic_volumetric_energy`                                                      |
    +-------------------------------------------+----------------------------------------------------------------------------------------------+
    | alpha and mu have to have the same size   |                                                                                              |
    +-------------------------------------------+----------------------------------------------------------------------------------------------+
@@ -453,3 +490,72 @@ The model description and parameters are summarized in :numref:`BlatzKo_table`.
    | Tests/Examples                 | `sm/blatzko1.in                                                                              |
    |                                | <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/blatzko1.in>`_                |
    +--------------------------------+----------------------------------------------------------------------------------------------+
+
+.. _hyperelastic_second_gradient:
+
+Hyperelastic materials with a second gradient
+---------------------------------------------
+
+The materials :param:`gradientsimopistermat` and :param:`gradientmooneyrivlin` extend :param:`SimoPisterMat` and
+:param:`MooneyRivlinCompressibleMat` by an energy of the gradient of the deformation gradient,
+
+.. math::
+
+   \rho_0 \psi(\mathbf{F}, \nabla\mathbf{F}) = \rho_0 \psi(\mathbf{F})
+   + \frac{1}{2} \omega \, \nabla\mathbf{F} \,\vdots\, \nabla\mathbf{F}, \qquad
+   (\nabla\mathbf{F})_{ijk} = \frac{\partial F_{ij}}{\partial X_k},
+
+where :math:`\psi(\mathbf{F})` is the energy of the original material. The second order stress conjugate to
+:math:`\nabla\mathbf{F}` is :math:`\mathbf{A} = \omega \nabla\mathbf{F}`. The gradient term penalizes the curvature
+of the deformation. The coefficient :math:`\omega` has units of force, and :math:`\sqrt{\omega/G_s}` defines
+an internal length for positive small-strain shear modulus :math:`G_s`. Here :math:`G_s=G` for Simo–Pister
+and :math:`G_s=2(C_1+C_2)` for Mooney–Rivlin.
+
+The materials need the second gradient of the displacements, which only the IGA elements
+:param:`bsplineplanestrainelement`, :param:`bsplineaxisymelement` and :param:`nurbs3delement` provide, with
+:math:`C^1` continuity (degree at least 2, interior knot multiplicities at most the degree minus 1) and
+:param:`nlgeo` 1. Use the total Lagrangian formulation (``nonlinform 1``). See the IGA elements in the Element
+Library Manual for continuity and quadrature requirements.
+
+.. table:: Hyperelastic material with a second gradient - Simo-Pister - summary.
+   :name: GradientSimoPister_table
+   :widths: 20 94
+
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Description        | Simo-Pister material with the energy of the second gradient                                  |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Record Format      | :descitem:`gradientsimopistermat` :elemparam:`in` :elemparam:`d{rn}` :elemparam:`K{rn}`      |
+   |                    | :elemparam:`G{rn}` :optelemparam:`type{in}` :optelemparam:`bulk_ltf{in}`                     |
+   |                    | :optelemparam:`omega{rn}`                                                                    |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Parameters         | - the parameters of :param:`SimoPisterMat`                                                   |
+   |                    | - :param:`omega` coefficient :math:`\omega \geq 0` of the second gradient energy (default 0) |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Elements           | :param:`bsplineplanestrainelement`, :param:`bsplineaxisymelement`, :param:`nurbs3delement`   |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Tests/Examples     | `sm/iga-bulk-gradient-nonaffine.in <https://github.com/oofem/oofem/blob/devel/tests/regressi |
+   |                    | on/sm/iga-bulk-gradient-nonaffine.in>`_                                                      |
+   +--------------------+----------------------------------------------------------------------------------------------+
+
+.. table:: Hyperelastic material with a second gradient - Mooney-Rivlin - summary.
+   :name: GradientMooneyRivlin_table
+   :widths: 20 94
+
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Description        | Compressible Mooney-Rivlin material with the energy of the second gradient                   |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Record Format      | :descitem:`gradientmooneyrivlin` :elemparam:`in` :elemparam:`d{rn}` :elemparam:`K{rn}`       |
+   |                    | :elemparam:`C1{rn}` :elemparam:`C2{rn}` :optelemparam:`type{in}` :optelemparam:`omega{rn}`   |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Parameters         | - the parameters of :param:`MooneyRivlinCompressibleMat`                                     |
+   |                    | - :param:`omega` coefficient :math:`\omega \geq 0` of the second gradient energy (default 0) |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Elements           | :param:`bsplineplanestrainelement`, :param:`bsplineaxisymelement`, :param:`nurbs3delement`   |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Tests/Examples     | `sm/iga-bulk-gradient-affine.in <https://github.com/oofem/oofem/blob/devel/tests/regression/ |
+   |                    | sm/iga-bulk-gradient-affine.in>`_, `sm/iga-bulk-gradient-nonaffine.in <https://github.com/oo |
+   |                    | fem/oofem/blob/devel/tests/regression/sm/iga-bulk-gradient-nonaffine.in>`_,                  |
+   |                    | `sm/iga-nurbs3d-gradient-axisym.in <https://github.com/oofem/oofem/blob/devel/tests/regressi |
+   |                    | on/sm/iga-nurbs3d-gradient-axisym.in>`_, `sm/iga-nurbs3d-checks.sh <https://github.com/oofem |
+   |                    | /oofem/blob/devel/tests/regression/sm/iga-nurbs3d-checks.sh>`_                               |
+   +--------------------+----------------------------------------------------------------------------------------------+
