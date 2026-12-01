@@ -10,7 +10,9 @@
 # - arclengthpar 2 (omega as the load parameter) needs the bending material surfacetensionmat2;
 # - isolesurf is not implemented (it stops at input) and surface elements need nlgeo 1;
 # - the anisotropic material takes the fibre direction from anisodir or from p_1 and p_2 (given together, meridional
-#   needs them), the direction needs a part in the element plane, and prestrain stops the analysis.
+#   needs them), the direction needs a part in the element plane, and prestrain stops the analysis;
+# - the reference nodes of the spatial Lagrange elements need three coordinates and must lie in the plane of the
+#   first three corners, also the midside nodes.
 # The inputs are generated into a temporary directory, so nothing is written to tests/sm.
 # All displacements are prescribed; the material is evaluated for the reactions.
 # Run by ctest as: bash surface-input-checks.sh <oofem executable>
@@ -68,19 +70,24 @@ expect_run() {
     fi
 }
 
-# The analysis must stop with an error containing $4.
-expect_error() {
-    write_input "$1" "$2" "$3"
+# The existing input $1.in must stop with an error containing $2.
+expect_existing_error() {
     if "$OOFEM" -f "$1.in" > "$1.log" 2>&1; then
         echo "FAIL $1: must be rejected, but the analysis finished"
         failures=$((failures + 1))
-    elif grep -q "$4" "$1.log"; then
+    elif grep -q "$2" "$1.log"; then
         echo "OK   $1: rejected"
     else
         echo "FAIL $1: failed for another reason"
         cat "$1.log"
         failures=$((failures + 1))
     fi
+}
+
+# The analysis must stop with an error containing $4.
+expect_error() {
+    write_input "$1" "$2" "$3"
+    expect_existing_error "$1" "$4"
 }
 
 expect_run   prestrain                 "$TRIANGLE $F0"                    "$MEMBRANE"
@@ -224,29 +231,49 @@ BoundaryCondition 3 loadTimeFunction 1 dofs 1 3 values 1 0 set 1
 ConstantFunction 1 f(t) 1
 Set 1 nodes 4 1 2 3 4
 EOF
-if "$OOFEM" -f quad-bending.in > quad-bending.log 2>&1; then
-    echo 'FAIL quad-bending: must be rejected'
-    failures=$((failures + 1))
-elif grep -q 'second gradient' quad-bending.log; then
-    echo 'OK   quad-bending: rejected'
-else
-    echo 'FAIL quad-bending: failed for another reason'
-    cat quad-bending.log
-    failures=$((failures + 1))
-fi
+expect_existing_error quad-bending 'second gradient'
+
+# The same tilted reference plane with a membrane material runs, also when node 4 lies 8e-7 of the element size off
+# the plane, like the round-off of written coordinates. Node 4 at 8e-4 of the element size off the plane (the tolerance
+# is 1e-4), a midside node off the plane and a node with two coordinates stop the analysis.
+sed -e '1s/.*/quad-membrane.out/' \
+    -e "s/^surfacetensionmat2 .*/$MEMBRANE/" quad-bending.in > quad-membrane.in || exit 1
+expect_existing_run quad-membrane
+
+sed -e '1s/.*/quad-roundoff.out/' -e 's/^node 4 coords.*/node 4 coords 3 .000001 0 1/' \
+    quad-membrane.in > quad-roundoff.in || exit 1
+expect_existing_run quad-roundoff
+
+sed -e '1s/.*/quad-warped.out/' -e 's/^node 4 coords.*/node 4 coords 3 .001 0 1/' \
+    quad-membrane.in > quad-warped.in || exit 1
+expect_existing_error quad-warped 'reference nodes must be coplanar.*local node 4 lies 0.0008 of the element size'
+
+sed -e '1s/.*/quad-two-coordinates.out/' -e 's/^node 4 coords.*/node 4 coords 2 0 0/' \
+    quad-membrane.in > quad-two-coordinates.in || exit 1
+expect_existing_error quad-two-coordinates 'local node 4 needs three coordinates'
+
+awk '
+    NR == 1 { print "quad8-planar.out"; next }
+    $1 == "ndofman" { $2 = 8 }
+    $1 == "quadsurface" { $1 = "quadsurfacequadratic"; $4 = 8; $8 = "4 5 6 7 8" }
+    $1 == "Set" { $4 = 8; $8 = "4 5 6 7 8" }
+    { print }
+    $1 == "node" && $2 == 4 {
+        print "node 5 coords 3 .3 .4 0"
+        print "node 6 coords 3 .6 .8 .5"
+        print "node 7 coords 3 .3 .4 1"
+        print "node 8 coords 3 0 0 .5"
+    }
+' quad-membrane.in > quad8-planar.in || exit 1
+expect_existing_run quad8-planar
+
+sed -e '1s/.*/quad8-warped.out/' -e 's/^node 5 coords.*/node 5 coords 3 .4 .4 0/' \
+    quad8-planar.in > quad8-warped.in || exit 1
+expect_existing_error quad8-warped 'reference nodes must be coplanar.*local node 5'
 
 # Neither an axis control point nor a zero nodal radius is forbidden; a zero integration-point radius is.
 sed -e '1s/.*/axis-radius-zero.out/' -e 's/lineplanestrainsurface/axilinesurface/' \
     -e 's/node 2 coords 3 3 4 0/node 2 coords 3 0 1 0/' line-body-load.in > axis-radius-zero.in
-if "$OOFEM" -f axis-radius-zero.in > axis-radius-zero.log 2>&1; then
-    echo 'FAIL axis-radius-zero: must be rejected'
-    failures=$((failures + 1))
-elif grep -q 'reference radius must be finite and positive' axis-radius-zero.log; then
-    echo 'OK   axis-radius-zero: rejected'
-else
-    echo 'FAIL axis-radius-zero: failed for another reason'
-    cat axis-radius-zero.log
-    failures=$((failures + 1))
-fi
+expect_existing_error axis-radius-zero 'reference radius must be finite and positive'
 
 [ "$failures" -eq 0 ]

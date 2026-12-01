@@ -38,6 +38,10 @@
 #include "sm/CrossSections/simplesurfacecrosssection.h"
 #include "gaussintegrationrule.h"
 #include "mathfem.h"
+#include "node.h"
+
+#include <algorithm>
+#include <cmath>
 
 namespace oofem {
 Structural3DSurfaceElement::Structural3DSurfaceElement( int n, Domain *aDomain ) :
@@ -52,6 +56,80 @@ Structural3DSurfaceElement::~Structural3DSurfaceElement()
     if ( cellGeometryWrapper ) {
         delete cellGeometryWrapper;
     }
+}
+
+
+int Structural3DSurfaceElement::checkConsistency()
+{
+    int result = NLStructuralSurfaceElement::checkConsistency();
+
+    // The derived elements take their frame from the corners 1, 2 and 3 (e1 along 1-2, e3 = e1 x (X3 - X1)) and
+    // interpolate only the coordinates in that plane, so all reference nodes, also the midside nodes, must lie in it.
+    const int nNodes = this->giveNumberOfDofManagers();
+    for ( int n = 1; n <= nNodes; ++n ) {
+        if ( this->giveNode( n )->giveCoordinates().giveSize() != 3 ) {
+            OOFEM_ERROR( "element %d (%s): local node %d needs three coordinates", this->giveNumber(), this->giveClassName(), n );
+        }
+    }
+
+    // the size of the element: the largest coordinate difference from corner 1
+    const FloatArray &origin = this->giveNode( 1 )->giveCoordinates();
+    FloatArray offset;
+    double extent = 0.;
+    for ( int n = 2; n <= nNodes; ++n ) {
+        offset.beDifferenceOf( this->giveNode( n )->giveCoordinates(), origin );
+        for ( int i = 0; i < 3; ++i ) {
+            if ( !std::isfinite( offset[i] ) ) {
+                OOFEM_ERROR( "element %d (%s): nonfinite reference coordinates at local node %d", this->giveNumber(), this->giveClassName(), n );
+            }
+            extent = std::max( extent, std::abs( offset[i] ) );
+        }
+    }
+    if ( extent == 0. ) {
+        OOFEM_ERROR( "element %d (%s): coincident reference nodes", this->giveNumber(), this->giveClassName() );
+    }
+
+    // unit normal of the plane of the corners 1, 2 and 3, from the edges scaled by the element size
+    FloatArray e12, e13, normal;
+    e12.beDifferenceOf( this->giveNode( 2 )->giveCoordinates(), origin );
+    e13.beDifferenceOf( this->giveNode( 3 )->giveCoordinates(), origin );
+    for ( int i = 0; i < 3; ++i ) {
+        e12[i] /= extent;
+        e13[i] /= extent;
+    }
+    const double length12 = std::hypot( e12[0], e12[1], e12[2] );
+    const double length13 = std::hypot( e13[0], e13[1], e13[2] );
+    if ( length12 == 0. || length13 == 0. ) {
+        OOFEM_ERROR( "element %d (%s): coincident reference corners", this->giveNumber(), this->giveClassName() );
+    }
+    for ( int i = 0; i < 3; ++i ) {
+        e12[i] /= length12;
+        e13[i] /= length13;
+    }
+    normal.beVectorProductOf( e12, e13 );
+    const double normalLength = normal.computeNorm();
+    if ( normalLength <= 1.e-10 ) {
+        OOFEM_ERROR( "element %d (%s): the first three reference corners are collinear", this->giveNumber(), this->giveClassName() );
+    }
+    normal.times( 1. / normalLength );
+
+    // The distance of every further node from that plane, relative to the element size. The derived elements use the
+    // nodes projected into the plane, so the tolerance is the accepted error of the geometry; 1e-4 lets through the
+    // round-off of coordinates written with a limited number of digits (e.g. by a mesh generator).
+    constexpr double relativePlanarityTolerance = 1.e-4;
+    for ( int n = 4; n <= nNodes; ++n ) {
+        offset.beDifferenceOf( this->giveNode( n )->giveCoordinates(), origin );
+        for ( int i = 0; i < 3; ++i ) {
+            offset[i] /= extent;
+        }
+        const double distance = std::abs( normal.dotProduct( offset ) );
+        if ( distance > relativePlanarityTolerance ) {
+            OOFEM_ERROR( "element %d (%s): reference nodes must be coplanar (local node %d lies %g of the element size "
+                         "outside the reference plane, more than the tolerance %g)",
+                this->giveNumber(), this->giveClassName(), n, distance, relativePlanarityTolerance );
+        }
+    }
+    return result;
 }
 
 
@@ -122,7 +200,7 @@ void Structural3DSurfaceElement::giveMaterialOrientationAt( FloatArray &x, Float
     } else {
         FloatMatrix jac;
         this->giveInterpolation()->giveJacobianMatrixAt( jac, lcoords, *this->giveCellGeometryWrapper() );
-        x.beColumnOf( jac, 1 ); // This is {dx/dxi, dy/dxi, dz/dxi}
+        x.beColumnOf( jac, 1 ); // Tangent {dx/dxi, dy/dxi} in the element frame.
         x.normalize();
         y = {
             -x( 1 ), x( 0 )

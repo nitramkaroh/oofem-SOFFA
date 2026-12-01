@@ -71,6 +71,13 @@ public:
     /// Destructor.
     virtual ~Structural3DSurfaceElement();
 
+    /**
+     * Besides the checks of NLStructuralSurfaceElement: every reference node has three coordinates, the corners 1, 2
+     * and 3 are distinct and not collinear, and all nodes, also the midside nodes, lie in their plane (up to 1e-4 of
+     * the element size, so that the round-off of written coordinates passes), which the derived elements use as the
+     * element frame.
+     */
+    int checkConsistency() override;
 
     /// _3dMat: the material gets the full 9-component F.
     MaterialMode giveMaterialMode() override;
