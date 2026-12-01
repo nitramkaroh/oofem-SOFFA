@@ -16,5 +16,6 @@ Elements for Structural Analysis (SM Module)
    free-warping-analysis-elements
    xfem-elements
    iso-geometric-analysis-based-iga-elements
+   surface-elements
    special-elements
    geometric-nonlinear-analysis

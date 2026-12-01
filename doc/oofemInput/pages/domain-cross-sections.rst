@@ -78,6 +78,34 @@ the Element Library Manual for the properties an individual element requires.
 :optparam:`directorx{rn}`, :optparam:`directory{rn}`, :optparam:`directorz{rn}`
     Components of the director vector, for shell formulations that need one.
 
+.. _SimpleSurfaceCS:
+
+Surface cross section
+---------------------
+
+The cross section of the surface elements, which carry a surface energy (see the surface elements in the Element
+Library Manual). It passes the surface deformation gradient and, for materials with bending stiffness, its gradient
+to the surface material and returns the stresses.
+
+.. record::
+
+   :descitem:`SimpleSurfaceCS` :elemparam:`num{in}` :optelemparam:`material{in}`
+   :optelemparam:`set{in}` :optelemparam:`thick{rn}`
+
+**Parameters**
+
+:optparam:`material{in}`
+    Number of the material record, which has to be a surface material (:param:`surfacemembranemat`,
+    :param:`surfacebendingmat` or :param:`anisosurfacemembranemat`, see the Material Library Manual). Without it the
+    material of the element (:param:`mat`) is used.
+
+:optparam:`thick{rn}`
+    Thickness, required by :param:`lineplanestrainsurface`. The reference integration area is the segment length
+    times this thickness. Use the same thickness in the adjacent plane strain bulk and surface elements.
+    Axisymmetric surfaces integrate per radian and surfaces in space use their reference area.
+
+The record accepts the other parameters of :ref:`SimpleCS` as well, but the surface elements do not use them.
+
 .. _VariableCS:
 
 Integral cross section with variable properties

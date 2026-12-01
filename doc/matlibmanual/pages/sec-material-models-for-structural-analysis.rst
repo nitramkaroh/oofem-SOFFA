@@ -8,6 +8,7 @@ Material Models for Structural Analysis
    elastic-materials
    winkler-pasternak-model
    large-strain-master-material
+   surface-materials
    plasticity-based-material-models
    material-models-for-tensile-failure
    material-models-specific-to-concrete
