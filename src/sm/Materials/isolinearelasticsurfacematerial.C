@@ -76,7 +76,7 @@ void IsotropicLinearElasticSurfaceMaterial ::initializeFrom( InputRecord &ir )
     // see the class description for what is missing
     throw ValueInputException( ir, _IFT_IsotropicLinearElasticSurfaceMaterial_Name,
         "not implemented for surface elements yet (with large strains it gives stress without load for n != 0); "
-        "use surfacetensionmat with mu and lambda" );
+        "use surfacemembranemat with mu and lambda" );
 }
 
 

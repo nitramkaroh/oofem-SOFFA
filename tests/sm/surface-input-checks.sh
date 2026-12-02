@@ -7,7 +7,9 @@
 # - the keywords fixgamma, fixomega, fixalphas and aniso_ltf of earlier versions stop the analysis, because gamma_ltf
 #   no longer scales all parameters (every parameter has its own <name>_ltf);
 # - gaminit of earlier versions is accepted only as 0: an initial value of gamma belongs to its time function;
-# - arclengthpar 2 (omega as the load parameter) needs the bending material surfacetensionmat2;
+# - arclengthpar 2 (omega as the load parameter) needs the bending material surfacebendingmat;
+# - the older names surfacetensionmat, anisosurfacetensionmat, gamma1 and alpha1 are still accepted (the same
+#   analytic reactions), but a parameter must not be given under both names;
 # - isolesurf is not implemented (it stops at input) and surface elements need nlgeo 1;
 # - the anisotropic material takes the fibre direction from anisodir or from p_1 and p_2 (given together, meridional
 #   needs them), the direction needs a part in the element plane, and prestrain stops the analysis;
@@ -30,7 +32,7 @@ trap 'cd / && rm -rf "$WORK"' EXIT
 cd "$WORK" || exit 1
 
 TRIANGLE='triangularsurface 1 nodes 3 1 2 3 crosssect 1 nlgeo 1'
-MEMBRANE='surfacetensionmat 1 gamma1 0.5 mu 0.2 d 1.0'
+MEMBRANE='surfacemembranemat 1 gamma 0.5 mu 0.2 d 1.0'
 SURFACE_CS='simplesurfacecs 1 material 1'
 # f0 in the order xx yy zz yz xz xy zy zx yx: the in-plane stretch diag(1.2, 0.9, 0) of the triangle in the plane z = 0
 F0='prestrain 1 f0 9 1.2 0.9 0. 0. 0. 0. 0. 0. 0.'
@@ -108,18 +110,22 @@ expect_error removed-fixgamma          "$TRIANGLE"                        "$MEMB
 expect_error removed-fixalphas         "$TRIANGLE"                        "$MEMBRANE fixalphas 1"  'removed'
 expect_run   gaminit-zero              "$TRIANGLE"                        "$MEMBRANE gamma_ltf 1 gaminit 0."
 expect_error removed-gaminit           "$TRIANGLE"                        "$MEMBRANE gamma_ltf 1 gaminit 0.1" 'into that function'
-expect_error membrane-arclength-omega  "$TRIANGLE"                        "$MEMBRANE arclengthpar 2" 'only surfacetensionmat2'
+expect_error membrane-arclength-omega  "$TRIANGLE"                        "$MEMBRANE arclengthpar 2" 'only surfacebendingmat'
 expect_error removed-arclenghtpar      "$TRIANGLE"                        "$MEMBRANE arclenghtpar 1" 'removed; use arclengthpar'
+expect_run   old-names                 "$TRIANGLE"                        'surfacetensionmat 1 gamma1 0.5 alpha1 0.1 mu 0.2 d 1.0'
+expect_error gamma-both-names          "$TRIANGLE"                        "$MEMBRANE gamma1 0.5" 'is the older name of gamma'
+expect_error alpha-both-names          "$TRIANGLE"                        "$MEMBRANE alpha 0.1 alpha1 0.1" 'is the older name of alpha'
 expect_error isolesurf-not-implemented "$TRIANGLE"                        'isolesurf 1 d 1.0 e 1.0 n 0.2 talpha 0.0' 'not implemented'
 expect_error nlgeo-zero                'triangularsurface 1 nodes 3 1 2 3 crosssect 1' "$MEMBRANE" 'only nlgeo 1'
 expect_error f0-without-prestrain      "$TRIANGLE f0 9 1 1 0 0 0 0 0 0 0" "$MEMBRANE" 'requires prestrain 1'
 expect_error anisodir-zero             "$TRIANGLE anisodir 3 0 0 0"       "$MEMBRANE" 'finite nonzero vector'
 expect_error anisodir-nan              "$TRIANGLE anisodir 3 nan 0 0"     "$MEMBRANE" 'finite nonzero vector'
 expect_error anisodir-inf              "$TRIANGLE anisodir 3 inf 0 0"     "$MEMBRANE" 'finite nonzero vector'
-ANISO='anisosurfacetensionmat 1 gamma1 0.5 mu 0.2 eta 0.3 beta 0.2 d 1.0'
+ANISO='anisosurfacemembranemat 1 gamma 0.5 mu 0.2 eta 0.3 beta 0.2 d 1.0'
 AXIS='p_1 3 0 0 0 p_2 3 0 0 1'
 expect_run   aniso-axis                "$TRIANGLE"                        "$ANISO $AXIS"
 expect_run   aniso-axis-meridional     "$TRIANGLE"                        "$ANISO $AXIS meridional 1"
+expect_run   aniso-old-names           "$TRIANGLE"                        "anisosurfacetensionmat 1 gamma1 0.5 alpha1 0.1 mu 0.2 eta 0.3 beta 0.2 d 1.0 $AXIS"
 expect_run   aniso-anisodir-only       "$TRIANGLE anisodir 3 1 2 0.5"     "$ANISO"
 expect_error aniso-no-direction        "$TRIANGLE"                        "$ANISO" 'give anisodir on the element'
 expect_error aniso-p1-only             "$TRIANGLE"                        "$ANISO p_1 3 0 0 0" 'given together'
@@ -155,7 +161,7 @@ node 1 coords 3 0 0 0
 node 2 coords 3 3 4 0
 lineplanestrainsurface 1 nodes 2 1 2 crosssect 1 nlgeo 1 bodyloads 1 3
 simplesurfacecs 1 material 1
-surfacetensionmat 1 gamma1 .5 d 1
+surfacemembranemat 1 gamma .5 d 1
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0 set 1
 DeadWeight 3 loadTimeFunction 1 Components 2 .1 .2
@@ -175,6 +181,16 @@ Set 1 nodes 2 1 2
 EOF
 expect_existing_run line-body-load
 
+# The older names of the material and of gamma give the same analytic reactions.
+sed -e '1s/.*/line-body-load-old-names.out/' -e 's/^surfacemembranemat 1 gamma /surfacetensionmat 1 gamma1 /' \
+    line-body-load.in > line-body-load-old-names.in || exit 1
+if grep -q '^surfacetensionmat 1 gamma1 ' line-body-load-old-names.in; then
+    expect_existing_run line-body-load-old-names
+else
+    echo 'FAIL line-body-load-old-names: the material record was not changed'
+    failures=$((failures + 1))
+fi
+
 # The same spatial frame must be used for f0, its normal and output F, independently of nodal lcs.
 # In the local (a,b,n) frame F0=[[1.2,.3,0],[0,.9,0],[0,0,0]], a=(.6,.8,0), b=(0,0,1).
 # The nonsymmetric shear makes a wrong transpose or a second application of F0 observable.
@@ -191,7 +207,7 @@ node 2 coords 3 .6 .8 0
 node 3 coords 3 0 0 1
 triangularsurface 1 nodes 3 1 2 3 crosssect 1 nlgeo 1 prestrain 1 f0 9 .432 .768 .9 .24 .18 .576 0 0 .576 normal 3 .8 -.6 0
 simplesurfacecs 1 material 1
-surfacetensionmat 1 gamma1 .5 d 1
+surfacemembranemat 1 gamma .5 d 1
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0 set 1
 BoundaryCondition 3 loadTimeFunction 1 dofs 1 3 values 1 0 set 1
@@ -224,7 +240,7 @@ node 3 coords 3 .6 .8 1
 node 4 coords 3 0 0 1
 quadsurface 1 nodes 4 1 2 3 4 crosssect 1 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat2 1 gamma1 .5 omega1 1 d 1
+surfacebendingmat 1 gamma .5 omega 1 d 1
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0 set 1
 BoundaryCondition 3 loadTimeFunction 1 dofs 1 3 values 1 0 set 1
@@ -237,7 +253,7 @@ expect_existing_error quad-bending 'second gradient'
 # the plane, like the round-off of written coordinates. Node 4 at 8e-4 of the element size off the plane (the tolerance
 # is 1e-4), a midside node off the plane and a node with two coordinates stop the analysis.
 sed -e '1s/.*/quad-membrane.out/' \
-    -e "s/^surfacetensionmat2 .*/$MEMBRANE/" quad-bending.in > quad-membrane.in || exit 1
+    -e "s/^surfacebendingmat .*/$MEMBRANE/" quad-bending.in > quad-membrane.in || exit 1
 expect_existing_run quad-membrane
 
 sed -e '1s/.*/quad-roundoff.out/' -e 's/^node 4 coords.*/node 4 coords 3 .000001 0 1/' \

@@ -58,7 +58,7 @@ $weights = for ($a = 0; $a -lt 20; $a++) {
 }
 $lines.Add("nurbs3dsurfaceelement 1 nodes 20 $((1..20)-join' ') crosssect 1 knotvectoru 3 0 .42 1 knotvectorv 3 0 .37 1 degree 2 2 3 nip 16 nlgeo 1 weights 20 $($weights -join ' ')")
 $lines.Add('simplesurfacecs 1 material 1')
-$lines.Add('surfacetensionmat2 1 gamma1 .4 alpha1 .2 mu .5 lambda .6 alphas .3 omega1 .7 useh0 1 d 1 checktangent 1.e-5')
+$lines.Add('surfacebendingmat 1 gamma .4 alpha .2 mu .5 lambda .6 alphas .3 omega .7 useh0 1 d 1 checktangent 1.e-5')
 for ($a = 0; $a -lt 20; $a++) {
     if ($a -eq 10) {
         $lines.Add("BoundaryCondition $($a+1) loadTimeFunction 1 dofs 2 1 2 values 2 $(F $d[$a,0]) $(F $d[$a,1]) set $($a+1)")

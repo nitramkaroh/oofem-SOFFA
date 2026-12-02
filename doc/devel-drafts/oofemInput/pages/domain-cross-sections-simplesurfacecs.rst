@@ -17,8 +17,8 @@ elements, see the Element Library Manual), which carry a surface energy.
 
 :optparam:`material{in}`
     Number of the material record, which has to be a surface material
-    (:param:`surfacetensionmat`, :param:`surfacetensionmat2` or
-    :param:`anisosurfacetensionmat`, see the Material Library Manual). Without it the
+    (:param:`surfacemembranemat`, :param:`surfacebendingmat` or
+    :param:`anisosurfacemembranemat`, see the Material Library Manual). Without it the
     material of the element (:param:`mat`) is used.
 
 The record accepts the parameters of :ref:`SimpleCS`, but the surface elements integrate over

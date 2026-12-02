@@ -19,7 +19,7 @@ node 2 coords 2 0.5 0.6
 node 3 coords 2 1.0 0.0
 bsplineplanestrainsurfaceelement 1 nodes 3 1 2 3 crosssect 1 knotvectoru 2 0 1 degree 1 2 nip 1 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat2 1 gamma1 0.0 omega1 1.0 useh0 1 d 1.0
+surfacebendingmat 1 gamma 0.0 omega 1.0 useh0 1 d 1.0
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 2
 NodalLoad 3 loadTimeFunction 1 dofs 2 1 2 components 2 0.43477358103954694 0.0 set 3

@@ -8,7 +8,7 @@ ndofman 10 nelem 2 ncrosssect 1 nmat 1 nbc 20 nic 0 nltf 1 nset 10
 # Element 1: planar quadratic curve with three knot spans (knots 0 1 2 3, scaled to 0 1/3 2/3 1),
 # rotated by 30 degrees about the origin and translated by (0.1, -0.2). Element 2: axisymmetric
 # surface of revolution with three knot spans, translated by 0.25 along the axis. The bending
-# material has H0 = the reference mean curvature (useh0 1) and no membrane part (gamma1 0), so the
+# material has H0 = the reference mean curvature (useh0 1) and no membrane part (gamma 0), so the
 # energy (H - H0)^2 and all reactions stay zero: the current curvature grad F = G x must follow
 # the rigid motion on every span (in-plane components) and keep the hoop curvature (axial shift).
 node 1 coords 2 0.0 0.0
@@ -24,7 +24,7 @@ node 10 coords 2 1.1 1.2
 bsplineplanestrainsurfaceelement 1 nodes 5 1 2 3 4 5 crosssect 1 knotvectoru 4 0 1 2 3 degree 1 2 nip 3 nlgeo 1
 bsplineaxisymsurfaceelement 2 nodes 5 6 7 8 9 10 crosssect 1 knotvectoru 4 0 1 2 3 degree 1 2 nip 3 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat2 1 gamma1 0.0 omega1 1.0 useh0 1 d 1.0
+surfacebendingmat 1 gamma 0.0 omega 1.0 useh0 1 d 1.0
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.1 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 -0.2 set 1
 BoundaryCondition 3 loadTimeFunction 1 dofs 1 1 values 1 -0.12679491924311223 set 2

@@ -12,7 +12,7 @@ node 1 coords 2 0 0
 node 2 coords 2 1 0
 lineplanestrainsurface 1 nodes 2 1 2 crosssect 1 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat 1 mu 1 d 1
+surfacemembranemat 1 mu 1 d 1
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0 set 2
 NodalLoad 3 loadTimeFunction 1 dofs 1 1 components 1 1.0 set 3 reference

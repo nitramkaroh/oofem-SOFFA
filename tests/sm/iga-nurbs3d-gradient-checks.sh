@@ -44,7 +44,7 @@ extract() {
         END { exit bad || step != 2 }' "$1.out" > "$1.data"
 }
 
-SURFACE='surfacetensionmat2 2 gamma1 0.4 gamma_ltf 2 alpha1 0.2 alpha_ltf 2 mu 0.5 lambda 0.6 alphas 0.3 omega1 0.7 useh0 1 d 1.0'
+SURFACE='surfacebendingmat 2 gamma 0.4 gamma_ltf 2 alpha 0.2 alpha_ltf 2 mu 0.5 lambda 0.6 alphas 0.3 omega 0.7 useh0 1 d 1.0'
 write_meridional() {
     coupled=$2
     nelem=$((1 + coupled))

@@ -40,7 +40,7 @@ node 19 coords 3 -0.087105259960170836 1.1305624510652028 0.755505119185785
 node 20 coords 3 0.04498127507664243 1.1949569968705327 1.1566258588106335
 bspline3dsurfaceelement 1 nodes 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 crosssect 1 knotvectoru 3 0 0.42 1 knotvectorv 3 0 0.37 1 degree 2 2 3 nip 16 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat 1 gamma1 .4 d 1.0 alpha1 .2 mu .5 lambda .6 alphas .3 checktangent 1e-5
+surfacemembranemat 1 gamma .4 d 1.0 alpha .2 mu .5 lambda .6 alphas .3 checktangent 1e-5
 BoundaryCondition 1 loadTimeFunction 1 dofs 3 1 2 3 values 3 0 0 0.035000000000000003 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.029999999999999999 0.0033333333333333327 0.029529327383628783 set 2
 BoundaryCondition 3 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.059999999999999998 0.013333333333333331 0.014827495755973061 set 3

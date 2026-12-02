@@ -28,8 +28,8 @@ COINCIDENT='bsplineplanestrainsurfaceelement 1 nodes 2 1 6 crosssect 1 knotvecto
 DEGREE0='bsplineplanestrainsurfaceelement 1 nodes 1 1 crosssect 1 knotvectoru 2 0 1 degree 1 0 nip 1 nlgeo 1'
 NANKNOT='bsplineplanestrainsurfaceelement 1 nodes 2 1 5 crosssect 1 knotvectoru 2 0 nan degree 1 1 nip 2 nlgeo 1'
 NLGEO0='bsplineplanestrainsurfaceelement 1 nodes 4 1 2 4 5 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 3'
-BENDING='surfacetensionmat2 1 gamma1 0.5 omega1 1.0 d 1.0'
-MEMBRANE='surfacetensionmat 1 gamma1 0.5 d 1.0'
+BENDING='surfacebendingmat 1 gamma 0.5 omega 1.0 d 1.0'
+MEMBRANE='surfacemembranemat 1 gamma 0.5 d 1.0'
 
 # $1 case name, $2 element record, $3 material record
 write_input() {

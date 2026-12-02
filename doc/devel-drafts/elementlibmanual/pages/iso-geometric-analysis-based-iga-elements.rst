@@ -161,7 +161,7 @@ The elements :param:`bsplineplanestrainelement`, :param:`bsplineaxisymelement`,
 :param:`bspline3dsurfaceelement`, :param:`nurbs3dsurfaceelement` and :param:`nurbs3delement`
 support materials depending also on the gradient of the deformation gradient (e.g.
 :param:`gradientsimopistermat` and :param:`gradientmooneyrivlin` in the bulk, bending of
-:param:`surfacetensionmat2` on the surfaces). Such a material is detected automatically
+:param:`surfacebendingmat` on the surfaces). Such a material is detected automatically
 from the cross section of the element; an element that does not support the second
 gradient stops with an error. The second gradient needs :math:`C^1` continuity of the
 interpolation, i.e. degree at least 2 and internal knot multiplicities at most degree

@@ -100,8 +100,9 @@ set (sm_material
 	HyperelasticSurfaceMaterials/hyperelasticsurfacematerial.C
 	linearelasticsurfacematerial.C
 	isolinearelasticsurfacematerial.C
-	HyperelasticSurfaceMaterials/isopolyconvexhyperelasticsurfacematerial.C
-	HyperelasticSurfaceMaterials/anisopolyconvexhyperelasticsurfacematerial.C
+	HyperelasticSurfaceMaterials/isosurfacemembranematerial.C
+	HyperelasticSurfaceMaterials/isosurfacebendingmaterial.C
+	HyperelasticSurfaceMaterials/anisosurfacemembranematerial.C
 	HyperelasticSurfaceMaterials/basehyperelasticsurfacematerial.C
 )
 

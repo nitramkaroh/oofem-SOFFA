@@ -32,28 +32,28 @@
  *  Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  */
 
-#ifndef anisopolyconvexhyperelasticsurfacematerial_h
-#define anisopolyconvexhyperelasticsurfacematerial_h
+#ifndef anisosurfacemembranematerial_h
+#define anisosurfacemembranematerial_h
 
 #include "sm/Materials/structuralmaterial.h"
 #include "sm/Materials/structuralms.h"
-#include "sm/Materials/HyperelasticSurfaceMaterials/isopolyconvexhyperelasticsurfacematerial.h"
+#include "sm/Materials/HyperelasticSurfaceMaterials/isosurfacemembranematerial.h"
 
-///@name Input fields for AnisotropicPolyconvexHyperelasticSurfaceMaterial
+///@name Input fields for AnisotropicSurfaceMembraneMaterial
 //@{
-#define _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_Name "anisosurfacetensionmat"
-#define _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P1 "p_1"
-#define _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P2 "p_2"
-#define _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_meridional "meridional"
-#define _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_beta "beta"
-#define _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_eta "eta"
-#define _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_betaLTF "beta_ltf"
-#define _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_etaLTF "eta_ltf"
+#define _IFT_AnisotropicSurfaceMembraneMaterial_Name "anisosurfacemembranemat"
+#define _IFT_AnisotropicSurfaceMembraneMaterial_P1 "p_1"
+#define _IFT_AnisotropicSurfaceMembraneMaterial_P2 "p_2"
+#define _IFT_AnisotropicSurfaceMembraneMaterial_meridional "meridional"
+#define _IFT_AnisotropicSurfaceMembraneMaterial_beta "beta"
+#define _IFT_AnisotropicSurfaceMembraneMaterial_eta "eta"
+#define _IFT_AnisotropicSurfaceMembraneMaterial_betaLTF "beta_ltf"
+#define _IFT_AnisotropicSurfaceMembraneMaterial_etaLTF "eta_ltf"
 //@}
 
 namespace oofem {
 /**
- * Anisotropic membrane: the energy of IsotropicPolyconvexHyperelasticSurfaceMaterial plus
+ * Anisotropic membrane: the energy of IsotropicSurfaceMembraneMaterial plus
  * eta |F a| + beta sqrt(|C a|) (Horak, Smejkal, Kruzik, JMPS 2025, eq. 97) with one family of fibres along the
  * unit vector a in the plane of the element (the energy is even in a, so its sign does not matter).
  *
@@ -74,12 +74,13 @@ namespace oofem {
  *
  * Made for elements without prestrain: the direction is taken on the mesh, which is the reference configuration
  * only without it, so prestrain stops with an error.
- * Parameters: the membrane ones (no bending: omega1 and arclengthpar 2 are rejected); p_1 and p_2 (3 components
+ * Parameters: the membrane ones (no bending: omega and arclengthpar 2 are rejected); p_1 and p_2 (3 components
  * each, different points, given together; required unless every element gives anisodir); meridional (0 or 1,
  * needs p_1 and p_2); eta and beta (default 0) with their time functions eta_ltf and beta_ltf, otherwise constant.
  * Only the 3D Lagrange surface elements are supported (the direction is rotated with their frame).
+ * The older input name anisosurfacetensionmat is still accepted.
  */
-class AnisotropicPolyconvexHyperelasticSurfaceMaterial : public IsotropicPolyconvexHyperelasticSurfaceMaterial
+class AnisotropicSurfaceMembraneMaterial : public IsotropicSurfaceMembraneMaterial
 {
 protected:
     FloatArray P1, P2; ///< Points p_1, p_2 on the axis of the fibres (global coordinates).
@@ -88,7 +89,7 @@ protected:
     SurfaceMaterialParameter beta, eta; ///< Fibre coefficients beta, eta with their time functions.
 
 public:
-    AnisotropicPolyconvexHyperelasticSurfaceMaterial( int n, Domain *d );
+    AnisotropicSurfaceMembraneMaterial( int n, Domain *d );
 
     void initializeFrom( InputRecord &ir ) override;
 
@@ -100,8 +101,8 @@ public:
     /// Unit fibre direction a = (a1, a2, 0) in the frame of the element, in its plane (see the class description).
     Tensor1_3d computeLocalMaterialDirection( GaussPoint *gp, TimeStep *tStep ) const;
 
-    const char *giveInputRecordName() const override { return _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_Name; }
-    const char *giveClassName() const override { return "AnisotropicPolyconvexHyperelasticSurfaceMaterial"; }
+    const char *giveInputRecordName() const override { return _IFT_AnisotropicSurfaceMembraneMaterial_Name; }
+    const char *giveClassName() const override { return "AnisotropicSurfaceMembraneMaterial"; }
 };
 } // end namespace oofem
 #endif

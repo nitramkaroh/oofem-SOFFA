@@ -32,8 +32,8 @@ cd "$WORK" || exit 1
 
 CURVE='bsplineplanestrainsurfaceelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 3 0 0.5 1 degree 1 2 nip 2 nlgeo 1 numexp 3'
 PATCH='bsplineplanestrainelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 2 0 1 knotvectorv 2 0 1 degree 2 1 1 nip 4 nlgeo 0 numexp 3'
-BENDING='surfacetensionmat2 1 gamma1 0.5 omega1 1.0 d 1.0'
-MEMBRANE='surfacetensionmat 1 gamma1 0.5 d 1.0'
+BENDING='surfacebendingmat 1 gamma 0.5 omega 1.0 d 1.0'
+MEMBRANE='surfacemembranemat 1 gamma 0.5 d 1.0'
 
 # $1 case name, $2 vtkxml record, $3 element record, $4 cross section and material records, $5 node records
 write_input() {

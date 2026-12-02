@@ -27,7 +27,7 @@ bsplineaxisymsurfaceelement 4 nodes 2 7 8 crosssect 1 knotvectoru 2 0 1 degree 1
 lineplanestrainsurface 5 nodes 2 9 10 crosssect 1 nlgeo 1
 bsplineplanestrainsurfaceelement 6 nodes 2 11 12 crosssect 1 knotvectoru 2 0 1 degree 1 1 nip 2 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat 1 gamma1 0.5 d 1.0
+surfacemembranemat 1 gamma 0.5 d 1.0
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 1 values 1 0.1 set 2
 BoundaryCondition 3 loadTimeFunction 1 dofs 1 2 values 1 0.1 set 3

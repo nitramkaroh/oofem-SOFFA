@@ -1,8 +1,9 @@
 #
-# The bending material surfacetensionmat2 needs the second gradient, which only IGA surface elements of degree
-# at least 2 provide. A Lagrange surface element or an IGA element of degree 1 must reject it (whatever omega1 is),
-# an IGA element of degree 2 must run it, and the membrane material surfacetensionmat must run on a Lagrange element
-# without NaN and reject omega1, which it does not have.
+# The bending material surfacebendingmat needs the second gradient, which only IGA surface elements of degree
+# at least 2 provide. A Lagrange surface element or an IGA element of degree 1 must reject it (whatever omega is),
+# an IGA element of degree 2 must run it, and the membrane material surfacemembranemat must run on a Lagrange element
+# without NaN and reject omega, which it does not have. The older names surfacetensionmat2, surfacetensionmat and
+# omega1 are still accepted, but omega must not be given under both names.
 # The inputs are generated into a temporary directory, so nothing is written to tests/sm.
 # All displacements are prescribed; the material is evaluated for the reactions.
 # Run by ctest as: bash surface-bending-support.sh <oofem executable>
@@ -23,10 +24,10 @@ cd "$WORK" || exit 1
 LAGRANGE='lineplanestrainsurface 1 nodes 2 1 3 crosssect 1 nlgeo 1'
 IGA_DEGREE1='bsplineplanestrainsurfaceelement 1 nodes 2 1 3 crosssect 1 knotvectoru 2 0 1 degree 1 1 nip 2 nlgeo 1'
 IGA_DEGREE2='bsplineplanestrainsurfaceelement 1 nodes 3 1 2 3 crosssect 1 knotvectoru 2 0 1 degree 1 2 nip 3 nlgeo 1'
-BENDING='surfacetensionmat2 1 gamma1 0.5 d 1.0 omega1'
-MEMBRANE='surfacetensionmat 1 gamma1 0.5 d 1.0 omega1'
+BENDING='surfacebendingmat 1 gamma 0.5 d 1.0 omega'
+MEMBRANE='surfacemembranemat 1 gamma 0.5 d 1.0 omega'
 
-# $1 case name, $2 element record, $3 material record without the value of omega1, $4 omega1
+# $1 case name, $2 element record, $3 material record without the value of omega, $4 omega
 write_input() {
     cat > "$1.in" <<EOF
 $1.out
@@ -83,5 +84,12 @@ expect_error lagrange-bending-small   "$LAGRANGE"    "$BENDING"  -1e-9 'second g
 expect_error iga-degree1-bending      "$IGA_DEGREE1" "$BENDING"  1e-9  'second gradient'
 expect_run   iga-degree2-bending      "$IGA_DEGREE2" "$BENDING"  1e-9
 expect_error membrane-with-omega      "$LAGRANGE"    "$MEMBRANE" 1     'no bending stiffness'
+
+OLD_BENDING='surfacetensionmat2 1 gamma1 0.5 d 1.0 omega1'
+OLD_MEMBRANE='surfacetensionmat 1 gamma1 0.5 d 1.0 omega1'
+expect_run   iga-degree2-old-names    "$IGA_DEGREE2" "$OLD_BENDING"  1e-9
+expect_run   lagrange-membrane-old    "$LAGRANGE"    "$OLD_MEMBRANE" 0
+expect_error membrane-with-omega1     "$LAGRANGE"    "$OLD_MEMBRANE" 1     'no bending stiffness'
+expect_error omega-both-names         "$IGA_DEGREE2" "$BENDING 1e-9 omega1" 1e-9 'is the older name of omega'
 
 [ "$failures" -eq 0 ]

@@ -27,7 +27,7 @@ point, in the frame of :math:`\mathbf{F}`.
 Membrane
 --------
 
-The energy of the material :param:`surfacetensionmat` is
+The energy of the material :param:`surfacemembranemat` is
 
 .. math::
    :label: surfaceMembraneEnergy
@@ -44,27 +44,26 @@ theory of that model needs (as a function of :math:`\mathbf{F}` alone, :math:`J`
 homogeneous of degree 2). The area term with
 :math:`\alpha_s` and the neo-Hookean membrane with :math:`\mu, \lambda` are not, so they lie
 outside that theory. This material has no bending stiffness and rejects a nonzero
-:param:`omega1`; bending needs :param:`surfacetensionmat2`.
+:param:`omega`; bending needs :param:`surfacebendingmat`.
 
 .. table:: Surface membrane - summary.
-   :name: SurfaceTensionMat_table
+   :name: SurfaceMembraneMat_table
    :widths: 20 94
 
    +--------------------+----------------------------------------------------------------------------------------------+
    | Description        | Isotropic surface membrane (surface tension and surface elasticity)                          |
    +--------------------+----------------------------------------------------------------------------------------------+
-   | Record Format      | :descitem:`surfacetensionmat` :elemparam:`num{in}` :elemparam:`d{rn}`                        |
-   |                    | :optelemparam:`gamma1{rn}` :optelemparam:`gamma_ltf{in}`                                     |
-   |                    | :optelemparam:`alpha1{rn}` :optelemparam:`alpha_ltf{in}` :optelemparam:`alphas{rn}`          |
+   | Record Format      | :descitem:`surfacemembranemat` :elemparam:`num{in}` :elemparam:`d{rn}`                       |
+   |                    | :optelemparam:`gamma{rn}` :optelemparam:`gamma_ltf{in}`                                      |
+   |                    | :optelemparam:`alpha{rn}` :optelemparam:`alpha_ltf{in}` :optelemparam:`alphas{rn}`           |
    |                    | :optelemparam:`alphas_ltf{in}` :optelemparam:`mu{rn}` :optelemparam:`mu_ltf{in}`             |
    |                    | :optelemparam:`lambda{rn}` :optelemparam:`lambda_ltf{in}` :optelemparam:`arclengthpar{in}`   |
    |                    | :optelemparam:`checktangent{rn}`                                                             |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Parameters         | - material number                                                                            |
    |                    | - :param:`d` material density                                                                |
-   |                    | - :param:`gamma1` surface tension :math:`\gamma` (also :param:`gamma`, the older name)       |
-   |                    | - :param:`alpha1` coefficient :math:`\alpha` of :math:`|\mathbf{F}|` (also :param:`alpha`,   |
-   |                    |   the older name)                                                                            |
+   |                    | - :param:`gamma` surface tension :math:`\gamma`                                              |
+   |                    | - :param:`alpha` coefficient :math:`\alpha` of :math:`|\mathbf{F}|`                          |
    |                    | - :param:`alphas` coefficient :math:`\alpha_s` of the area term                              |
    |                    | - :param:`mu`, :param:`lambda` the neo-Hookean coefficients :math:`\mu`, :math:`\lambda`     |
    |                    | - :param:`gamma_ltf`, :param:`alpha_ltf`, :param:`alphas_ltf`, :param:`mu_ltf`,              |
@@ -87,7 +86,7 @@ outside that theory. This material has no bending stiffness and rejects a nonzer
 Membrane with bending stiffness
 -------------------------------
 
-The material :param:`surfacetensionmat2` adds the bending energy to the membrane
+The material :param:`surfacebendingmat` adds the bending energy to the membrane
 :eq:`surfaceMembraneEnergy`:
 
 .. math::
@@ -116,22 +115,22 @@ A change of orientation must also change the sign of a prescribed
 nonzero :param:`h0` to preserve the same preferred curvature.
 
 .. table:: Surface membrane with bending stiffness - summary.
-   :name: SurfaceTensionMat2_table
+   :name: SurfaceBendingMat_table
    :widths: 20 94
 
    +--------------------+----------------------------------------------------------------------------------------------+
    | Description        | Isotropic surface membrane with bending stiffness                                            |
    +--------------------+----------------------------------------------------------------------------------------------+
-   | Record Format      | :descitem:`surfacetensionmat2` :elemparam:`num{in}` :elemparam:`d{rn}`                       |
-   |                    | :optelemparam:`gamma1{rn}` :optelemparam:`gamma_ltf{in}`                                     |
-   |                    | :optelemparam:`alpha1{rn}` :optelemparam:`alpha_ltf{in}` :optelemparam:`alphas{rn}`          |
+   | Record Format      | :descitem:`surfacebendingmat` :elemparam:`num{in}` :elemparam:`d{rn}`                        |
+   |                    | :optelemparam:`gamma{rn}` :optelemparam:`gamma_ltf{in}`                                      |
+   |                    | :optelemparam:`alpha{rn}` :optelemparam:`alpha_ltf{in}` :optelemparam:`alphas{rn}`           |
    |                    | :optelemparam:`alphas_ltf{in}` :optelemparam:`mu{rn}` :optelemparam:`mu_ltf{in}`             |
-   |                    | :optelemparam:`lambda{rn}` :optelemparam:`lambda_ltf{in}` :optelemparam:`omega1{rn}`         |
+   |                    | :optelemparam:`lambda{rn}` :optelemparam:`lambda_ltf{in}` :optelemparam:`omega{rn}`          |
    |                    | :optelemparam:`omega_ltf{in}` :optelemparam:`useh0{in}` :optelemparam:`h0{rn}`               |
    |                    | :optelemparam:`arclengthpar{in}` :optelemparam:`checktangent{rn}`                            |
    +--------------------+----------------------------------------------------------------------------------------------+
-   | Parameters         | - the parameters of :param:`surfacetensionmat`                                               |
-   |                    | - :param:`omega1` bending modulus :math:`\omega`, :param:`omega_ltf` its time function       |
+   | Parameters         | - the parameters of :param:`surfacemembranemat`                                              |
+   |                    | - :param:`omega` bending modulus :math:`\omega`, :param:`omega_ltf` its time function        |
    |                    | - :param:`useh0` choice of the spontaneous curvature (0, 1 or 2, default 0)                  |
    |                    | - :param:`h0` spontaneous curvature :math:`H_0` for :param:`useh0` 2                         |
    |                    | - :param:`arclengthpar` load parameter of the material arc-length method, see below          |
@@ -151,7 +150,7 @@ nonzero :param:`h0` to preserve the same preferred curvature.
 Anisotropic membrane
 --------------------
 
-The material :param:`anisosurfacetensionmat` adds two fibre terms to the membrane
+The material :param:`anisosurfacemembranemat` adds two fibre terms to the membrane
 :eq:`surfaceMembraneEnergy` (Horák, Šmejkal, Kružík 2025):
 
 .. math::
@@ -193,22 +192,22 @@ The direction is built in 3D and rotated with the frame of the element, so only 
 Lagrange surface elements are supported; other elements stop with an error.
 
 .. table:: Anisotropic surface membrane - summary.
-   :name: AnisoSurfaceTensionMat_table
+   :name: AnisoSurfaceMembraneMat_table
    :widths: 20 94
 
    +--------------------+----------------------------------------------------------------------------------------------+
    | Description        | Surface membrane with one family of fibres                                                   |
    +--------------------+----------------------------------------------------------------------------------------------+
-   | Record Format      | :descitem:`anisosurfacetensionmat` :elemparam:`num{in}` :elemparam:`d{rn}`                   |
-   |                    | :optelemparam:`gamma1{rn}` :optelemparam:`gamma_ltf{in}`                                     |
-   |                    | :optelemparam:`alpha1{rn}` :optelemparam:`alpha_ltf{in}` :optelemparam:`alphas{rn}`          |
+   | Record Format      | :descitem:`anisosurfacemembranemat` :elemparam:`num{in}` :elemparam:`d{rn}`                  |
+   |                    | :optelemparam:`gamma{rn}` :optelemparam:`gamma_ltf{in}`                                      |
+   |                    | :optelemparam:`alpha{rn}` :optelemparam:`alpha_ltf{in}` :optelemparam:`alphas{rn}`           |
    |                    | :optelemparam:`alphas_ltf{in}` :optelemparam:`mu{rn}` :optelemparam:`mu_ltf{in}`             |
    |                    | :optelemparam:`lambda{rn}` :optelemparam:`lambda_ltf{in}` :optelemparam:`p_1{ra}`            |
    |                    | :optelemparam:`p_2{ra}` :optelemparam:`meridional{in}` :optelemparam:`eta{rn}`               |
    |                    | :optelemparam:`eta_ltf{in}` :optelemparam:`beta{rn}` :optelemparam:`beta_ltf{in}`            |
    |                    | :optelemparam:`arclengthpar{in}` :optelemparam:`checktangent{rn}`                            |
    +--------------------+----------------------------------------------------------------------------------------------+
-   | Parameters         | - the parameters of :param:`surfacetensionmat` (:param:`arclengthpar` only 0 or 1)           |
+   | Parameters         | - the parameters of :param:`surfacemembranemat` (:param:`arclengthpar` only 0 or 1)          |
    |                    | - :param:`p_1`, :param:`p_2` two different points on the axis of the fibres (three           |
    |                    |   components each, given together); required unless every element gives :param:`anisodir`    |
    |                    | - :param:`meridional` 1 puts the fibres along the meridians of the axis instead of the       |
@@ -232,14 +231,14 @@ Lagrange surface elements are supported; other elements stop with an error.
 Time dependence of the parameters
 ---------------------------------
 
-The time-function keywords are :param:`gamma_ltf` for :param:`gamma1`, :param:`alpha_ltf`
-for :param:`alpha1`, :param:`alphas_ltf` for :param:`alphas`, :param:`mu_ltf` for :param:`mu`,
-:param:`lambda_ltf` for :param:`lambda`, :param:`omega_ltf` for :param:`omega1`,
+The time-function keywords are :param:`gamma_ltf` for :param:`gamma`, :param:`alpha_ltf`
+for :param:`alpha`, :param:`alphas_ltf` for :param:`alphas`, :param:`mu_ltf` for :param:`mu`,
+:param:`lambda_ltf` for :param:`lambda`, :param:`omega_ltf` for :param:`omega`,
 :param:`eta_ltf` for :param:`eta` and :param:`beta_ltf` for :param:`beta`.
 The value :math:`p` of a parameter with a time function is then
 :math:`p\,f(t)` with the value :math:`f(t)` of the time function, otherwise it is constant.
 An initial value belongs to the time function: for example,
-:math:`\gamma(t) = \gamma_0 + \gamma_1 t` is :param:`gamma1` 1 with the time function
+:math:`\gamma(t) = \gamma_0 + \gamma_1 t` is :param:`gamma` 1 with the time function
 :math:`f(t) = \gamma_0 + \gamma_1 t` (``PiecewiseLinFunction`` or ``UsrDefLTF``).
 
 Material arc-length method
@@ -249,9 +248,9 @@ The input keyword is :param:`arclengthpar`. The earlier misspelling ``arclenghtp
 rejected; older input files must replace it with ``arclengthpar``.
 With :param:`arclengthpar` 1 or 2, the material is driven by the
 material arc-length method (solver ``matcalm`` of the static structural analysis), whose load
-level :math:`\lambda` multiplies the surface tension, :math:`\gamma = \lambda \gamma_1`
-(:param:`arclengthpar` 1), or the bending modulus, :math:`\omega = \lambda \omega_1`
-(:param:`arclengthpar` 2, only :param:`surfacetensionmat2`). All other parameters keep their
+level :math:`\lambda` multiplies the given surface tension :param:`gamma`
+(:param:`arclengthpar` 1) or the given bending modulus :param:`omega`
+(:param:`arclengthpar` 2, only :param:`surfacebendingmat`). All other parameters keep their
 values; the time functions are not used then. :param:`arclengthpar` 0
 (default) switches it off.
 
@@ -282,7 +281,7 @@ Check of the tangent stiffness
 ------------------------------
 
 :param:`checktangent` > 0 compares, at every evaluation of the tangent stiffness, the
-derivative :math:`\partial\mathbf{P}/\partial\mathbf{F}` (for :param:`surfacetensionmat2`
+derivative :math:`\partial\mathbf{P}/\partial\mathbf{F}` (for :param:`surfacebendingmat`
 also the derivatives of the second order stress) with central finite differences and stops
 with an error when the relative difference exceeds the given tolerance; a negative value
 only writes the differences to the log, 0 (default) switches the check off. It is meant for

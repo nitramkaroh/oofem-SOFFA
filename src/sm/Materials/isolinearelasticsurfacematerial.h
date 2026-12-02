@@ -56,7 +56,7 @@ class GaussPoint;
 
 /**
  * Isotropic linear elastic surface material (isolesurf): NOT IMPLEMENTED, the input stops with an error.
- * The code is kept for a future surface version; use surfacetensionmat with mu and lambda for an elastic
+ * The code is kept for a future surface version; use surfacemembranemat with mu and lambda for an elastic
  * membrane. What is missing:
  * - large strains: the default path of HyperElasticSurfaceMaterial takes E = (F^T F - I)/2 with the 3D
  *   identity, but a surface F has F N = 0, so E_NN = -1/2 in the reference state and the Poisson term

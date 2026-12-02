@@ -25,7 +25,7 @@ bspline3dsurfaceelement 1 nodes 6 1 2 3 4 5 6 crosssect 1 knotvectoru 3 0 0.5 1 
 quadsurface 2 nodes 4 7 8 11 10 crosssect 1 nlgeo 1
 quadsurface 3 nodes 4 8 9 12 11 crosssect 1 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat 1 gamma1 0.3 alpha1 0.2 mu 1.0 lambda 0.5 d 1.0
+surfacemembranemat 1 gamma 0.3 alpha 0.2 mu 1.0 lambda 0.5 d 1.0
 BoundaryCondition 1 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.0 0.0 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.1950366723796523 0.16697927241768531 0.1846039517722538 set 2
 PiecewiseLinFunction 1 t 3 0.0 1.0 2.0 f(t) 3 0.0 0.5 1.0

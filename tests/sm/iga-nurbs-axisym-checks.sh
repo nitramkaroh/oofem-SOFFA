@@ -3,7 +3,7 @@
 # - a curved quadratic generatrix (two knot spans, x = radius, y = axis) turned by a quarter about the y axis, the
 #   quarter circle being a quadratic NURBS with two knot spans (unit control points (1, 0), (1, t), (t, 1), (0, 1),
 #   t = tan(pi/8), weights 1, w, w, 1, w = (1 + 1/sqrt(2))/2), against the axisymmetric IGA surface
-#   (bsplineaxisymsurfaceelement) with the same generatrix: surfacetensionmat2 with all membrane terms and bending
+#   (bsplineaxisymsurfaceelement) with the same generatrix: surfacebendingmat with all membrane terms and bending
 #   (useh0 1) and the same axisymmetric displacement u_r e_r + u_y e_y prescribed at all control points (in 3D
 #   exactly (u_r c, u_y, u_r s) at the control point (r c, y, r s)). The generalized reactions of the 3D model at
 #   every control point of the generatrix, F_r = sum over the arc of f . (c, 0, s) and F_y = sum of f_y (the virtual
@@ -58,7 +58,7 @@ reactions() {
     tr -d '\r' < "$1" | awk '$1 == "Node" && $3 == "iDof" && $5 == "reaction" { print $2, $4, $6 }'
 }
 
-MATERIAL='surfacetensionmat2 1 gamma1 0.4 alpha1 0.2 mu 0.5 lambda 0.6 alphas 0.3 omega1 0.7 useh0 1 d 1.0'
+MATERIAL='surfacebendingmat 1 gamma 0.4 alpha 0.2 mu 0.5 lambda 0.6 alphas 0.3 omega 0.7 useh0 1 d 1.0'
 # generatrix control points (radius, axis) and the prescribed displacements (u_r, u_y)
 R='1.0 1.35 0.95 1.15'
 Y='0.0 0.35 0.75 1.1'
@@ -206,7 +206,7 @@ node 5 coords 3 0.0 0.0 1.0
 node 6 coords 3 0.0 1.0 1.0
 $2
 simplesurfacecs 1 material 1
-surfacetensionmat 1 gamma1 0.5 mu 1.0 d 1.0
+surfacemembranemat 1 gamma 0.5 mu 1.0 d 1.0
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.1 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 -0.2 set 1
 BoundaryCondition 3 loadTimeFunction 1 dofs 1 3 values 1 0.3 set 1

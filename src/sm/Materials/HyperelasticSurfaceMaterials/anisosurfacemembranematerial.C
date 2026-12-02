@@ -32,7 +32,7 @@
  *  Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  */
 
-#include "anisopolyconvexhyperelasticsurfacematerial.h"
+#include "anisosurfacemembranematerial.h"
 #include "floatmatrix.h"
 #include "floatarray.h"
 #include "classfactory.h"
@@ -47,18 +47,19 @@
 
 
 namespace oofem {
-REGISTER_Material( AnisotropicPolyconvexHyperelasticSurfaceMaterial );
+REGISTER_Material( AnisotropicSurfaceMembraneMaterial );
+REGISTER_Material_Alt( AnisotropicSurfaceMembraneMaterial, anisosurfacetensionmat ); // the older input name
 
 
-AnisotropicPolyconvexHyperelasticSurfaceMaterial::AnisotropicPolyconvexHyperelasticSurfaceMaterial( int n, Domain *d ) :
-    IsotropicPolyconvexHyperelasticSurfaceMaterial( n, d ),
+AnisotropicSurfaceMembraneMaterial::AnisotropicSurfaceMembraneMaterial( int n, Domain *d ) :
+    IsotropicSurfaceMembraneMaterial( n, d ),
     P1( 3 ),
     P2( 3 )
 {
 }
 
 FloatArrayF<9>
-AnisotropicPolyconvexHyperelasticSurfaceMaterial::giveFirstPKSurfaceStressVector_3d( const FloatArrayF<9> &vF, const FloatArray &normal, GaussPoint *gp, TimeStep *tStep ) const
+AnisotropicSurfaceMembraneMaterial::giveFirstPKSurfaceStressVector_3d( const FloatArrayF<9> &vF, const FloatArray &normal, GaussPoint *gp, TimeStep *tStep ) const
 {
     Tensor2_3d F( vF );
     Tensor2_3d Piso = this->computeMembraneStress( F, giveSurfaceIdentity( normal ), tStep );
@@ -80,7 +81,7 @@ AnisotropicPolyconvexHyperelasticSurfaceMaterial::giveFirstPKSurfaceStressVector
 
 
 FloatMatrixF<9, 9>
-AnisotropicPolyconvexHyperelasticSurfaceMaterial::give3dSurfaceMaterialStiffnessMatrix_dPdF( MatResponseMode mode, const FloatArray &normal, GaussPoint *gp, TimeStep *tStep ) const
+AnisotropicSurfaceMembraneMaterial::give3dSurfaceMaterialStiffnessMatrix_dPdF( MatResponseMode mode, const FloatArray &normal, GaussPoint *gp, TimeStep *tStep ) const
 {
     StructuralMaterialStatus *status = static_cast<StructuralMaterialStatus *>( this->giveStatus( gp ) );
     FloatArrayF<9> vF( status->giveTempFVector() );
@@ -106,53 +107,53 @@ AnisotropicPolyconvexHyperelasticSurfaceMaterial::give3dSurfaceMaterialStiffness
 }
 
 
-void AnisotropicPolyconvexHyperelasticSurfaceMaterial::initializeFrom( InputRecord &ir )
+void AnisotropicSurfaceMembraneMaterial::initializeFrom( InputRecord &ir )
 {
-    IsotropicPolyconvexHyperelasticSurfaceMaterial::initializeFrom( ir );
+    IsotropicSurfaceMembraneMaterial::initializeFrom( ir );
     // The axis p_1 p_2 is needed only by elements without anisodir; this is checked when the direction is computed.
-    const bool hasP1 = ir.hasField( _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P1 );
-    const bool hasP2 = ir.hasField( _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P2 );
+    const bool hasP1 = ir.hasField( _IFT_AnisotropicSurfaceMembraneMaterial_P1 );
+    const bool hasP2 = ir.hasField( _IFT_AnisotropicSurfaceMembraneMaterial_P2 );
     if ( hasP1 != hasP2 ) {
-        throw ValueInputException( ir, hasP1 ? _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P2 : _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P1,
+        throw ValueInputException( ir, hasP1 ? _IFT_AnisotropicSurfaceMembraneMaterial_P2 : _IFT_AnisotropicSurfaceMembraneMaterial_P1,
             "p_1 and p_2 must be given together" );
     }
     this->axisGiven = hasP1;
     if ( this->axisGiven ) {
-        IR_GIVE_FIELD( ir, P1, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P1 );
-        IR_GIVE_FIELD( ir, P2, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P2 );
+        IR_GIVE_FIELD( ir, P1, _IFT_AnisotropicSurfaceMembraneMaterial_P1 );
+        IR_GIVE_FIELD( ir, P2, _IFT_AnisotropicSurfaceMembraneMaterial_P2 );
         if ( P1.giveSize() != 3 || P2.giveSize() != 3 ) {
-            throw ValueInputException( ir, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P1, "p_1 and p_2 must have 3 components" );
+            throw ValueInputException( ir, _IFT_AnisotropicSurfaceMembraneMaterial_P1, "p_1 and p_2 must have 3 components" );
         }
         for ( double component : P1 ) {
             if ( !std::isfinite( component ) ) {
-                throw ValueInputException( ir, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P1, "must have finite components" );
+                throw ValueInputException( ir, _IFT_AnisotropicSurfaceMembraneMaterial_P1, "must have finite components" );
             }
         }
         for ( double component : P2 ) {
             if ( !std::isfinite( component ) ) {
-                throw ValueInputException( ir, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P2, "must have finite components" );
+                throw ValueInputException( ir, _IFT_AnisotropicSurfaceMembraneMaterial_P2, "must have finite components" );
             }
         }
         const double separation = ( P1 - P2 ).computeNorm();
         if ( !std::isfinite( separation ) || separation < 1e-6 ) {
-            throw ValueInputException( ir, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_P1,
+            throw ValueInputException( ir, _IFT_AnisotropicSurfaceMembraneMaterial_P1,
                 "p_1 and p_2 must be different points with a finite separation" );
         }
     }
     int meridionalFlag = 0;
-    IR_GIVE_OPTIONAL_FIELD( ir, meridionalFlag, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_meridional );
+    IR_GIVE_OPTIONAL_FIELD( ir, meridionalFlag, _IFT_AnisotropicSurfaceMembraneMaterial_meridional );
     if ( meridionalFlag != 0 && meridionalFlag != 1 ) {
-        throw ValueInputException( ir, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_meridional, "must be 0 or 1" );
+        throw ValueInputException( ir, _IFT_AnisotropicSurfaceMembraneMaterial_meridional, "must be 0 or 1" );
     }
     if ( meridionalFlag == 1 && !this->axisGiven ) {
-        throw ValueInputException( ir, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_meridional, "needs p_1 and p_2" );
+        throw ValueInputException( ir, _IFT_AnisotropicSurfaceMembraneMaterial_meridional, "needs p_1 and p_2" );
     }
     this->meridional = meridionalFlag == 1;
-    readParameter( ir, this->beta, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_beta, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_betaLTF );
-    readParameter( ir, this->eta, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_eta, _IFT_AnisotropicPolyconvexHyperelasticSurfaceMaterial_etaLTF );
+    readParameter( ir, this->beta, _IFT_AnisotropicSurfaceMembraneMaterial_beta, _IFT_AnisotropicSurfaceMembraneMaterial_betaLTF );
+    readParameter( ir, this->eta, _IFT_AnisotropicSurfaceMembraneMaterial_eta, _IFT_AnisotropicSurfaceMembraneMaterial_etaLTF );
 }
 
-Tensor1_3d AnisotropicPolyconvexHyperelasticSurfaceMaterial::computeLocalMaterialDirection( GaussPoint *gp, TimeStep *tStep ) const
+Tensor1_3d AnisotropicSurfaceMembraneMaterial::computeLocalMaterialDirection( GaussPoint *gp, TimeStep *tStep ) const
 {
     // Only the 3D Lagrange surface elements are supported: the direction is built from the 3D position of the Gauss
     // point and rotated with the element's local frame. The IGA surfaces have no such frame and the 2D surfaces give

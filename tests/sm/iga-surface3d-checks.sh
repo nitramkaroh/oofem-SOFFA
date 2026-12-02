@@ -36,9 +36,9 @@ COINCIDENT='bspline3dsurfaceelement 1 nodes 4 1 5 3 6 crosssect 1 knotvectoru 2 
 NLGEO0='bspline3dsurfaceelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 2 0 1 knotvectorv 2 0 1 degree 2 1 1 nip 4'
 SURFACE_CS='simplesurfacecs 1 material 1'
 BULK_CS='simplecs 1 thick 1.0 material 1'
-MEMBRANE='surfacetensionmat 1 gamma1 0.5 mu 1.0 d 1.0'
-BENDING='surfacetensionmat2 1 gamma1 0.5 omega1 1.0 d 1.0'
-ANISO='anisosurfacetensionmat 1 gamma1 0.4 alpha1 0.15 alphas 0.2 mu 0.3 lambda 0.1 eta 0.17 beta 0.13 p_1 3 0.0 0.0 -1.0 p_2 3 0.0 0.0 1.0 d 1.0'
+MEMBRANE='surfacemembranemat 1 gamma 0.5 mu 1.0 d 1.0'
+BENDING='surfacebendingmat 1 gamma 0.5 omega 1.0 d 1.0'
+ANISO='anisosurfacemembranemat 1 gamma 0.4 alpha 0.15 alphas 0.2 mu 0.3 lambda 0.1 eta 0.17 beta 0.13 p_1 3 0.0 0.0 -1.0 p_2 3 0.0 0.0 1.0 d 1.0'
 CLAMP='igaclampboundarycondition 4 loadTimeFunction 1 numel 1 locpos 0.0 bcknotspan 1 p 1.e8'
 CLAMP_LABEL='igaclampboundarycondition 4 loadTimeFunction 1 numel 2 locpos 0.0 bcknotspan 1 p 1.e8'
 
@@ -167,7 +167,7 @@ node 3 coords 3 0 $3 0
 node 4 coords 3 $2 $3 0
 bspline3dsurfaceelement 1 nodes 4 1 2 3 4 crosssect 1 knotvectoru 2 0 1 knotvectorv 2 0 1 degree 2 1 1 nip 4 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat 1 gamma1 0.5 mu 1 d 1
+surfacemembranemat 1 gamma 0.5 mu 1 d 1
 BoundaryCondition 1 loadTimeFunction 1 dofs 3 1 2 3 values 3 0 0 0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 3 1 2 3 values 3 $4 0 0 set 2
 BoundaryCondition 3 loadTimeFunction 1 dofs 3 1 2 3 values 3 0 $uy 0 set 3

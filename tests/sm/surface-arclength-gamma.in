@@ -6,10 +6,10 @@ domain 2dPlaneStress
 OutputManager tstep_all dofman_all
 ndofman 10 nelem 4 ncrosssect 2 nmat 2 nbc 2 nic 0 nltf 1 nset 2
 # Four unit segments along x, the left end fixed and the right end free in x: Lagrange, IGA of degree 1, IGA of
-# degree 2 with the membrane material and IGA of degree 2 with the bending material (omega1 = 0). Only gamma is
-# the load parameter, gamma = lambda gamma1; alpha, mu and lambda stay constant. The segments shrink uniformly to
+# degree 2 with the membrane material and IGA of degree 2 with the bending material (omega = 0). Only gamma is
+# the load parameter, gamma = lambda gamma; alpha, mu and lambda stay constant. The segments shrink uniformly to
 # the stretch s, where the energy W = gamma s + alpha sqrt(s^2 + 1) + mu (s^2/2 - 1/2 - ln s) + lambda/2 (ln s)^2
-# per unit length is stationary: lambda gamma1 = -(alpha s / sqrt(s^2 + 1) + mu (s - 1/s) + lambda ln(s) / s).
+# per unit length is stationary: lambda gamma = -(alpha s / sqrt(s^2 + 1) + mu (s - 1/s) + lambda ln(s) / s).
 # The checks: the same end displacement s - 1 of all segments, the middle control points at half of it, and the
 # load level lambda of the arc-length method given by the stretch through this equilibrium.
 # The arc length is controlled by the displacement of node 2 (hpc).
@@ -29,8 +29,8 @@ bsplineplanestrainsurfaceelement 3 nodes 3 5 6 7 crosssect 1 knotvectoru 2 0 1 d
 bsplineplanestrainsurfaceelement 4 nodes 3 8 9 10 crosssect 2 knotvectoru 2 0 1 degree 1 2 nip 3 nlgeo 1
 simplesurfacecs 1 material 1
 simplesurfacecs 2 material 2
-surfacetensionmat 1 gamma1 1.0 alpha1 0.2 mu 1.0 lambda 0.5 d 1. arclengthpar 1
-surfacetensionmat2 2 gamma1 1.0 alpha1 0.2 mu 1.0 lambda 0.5 omega1 0. d 1. arclengthpar 1
+surfacemembranemat 1 gamma 1.0 alpha 0.2 mu 1.0 lambda 0.5 d 1. arclengthpar 1
+surfacebendingmat 2 gamma 1.0 alpha 0.2 mu 1.0 lambda 0.5 omega 0. d 1. arclengthpar 1
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 2
 ConstantFunction 1 f(t) 1.0

@@ -127,7 +127,7 @@ awk '
     /^errorcheck[[:space:]]*$/ { next }
     NR == 1 { print "zero-direction.out"; next }
     {
-        gsub("gamma1 0.5", "gamma1 0.0")
+        gsub("gamma 0.5", "gamma 0.0")
         gsub("nmodules 1", "nmodules 0")
         print
     }

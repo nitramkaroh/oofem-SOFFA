@@ -6,7 +6,7 @@ domain 3d
 OutputManager tstep_all dofman_all
 ndofman 20 nelem 1 ncrosssect 1 nmat 1 nbc 20 nic 0 nltf 1 nset 14
 # A doubly curved surface in a general orientation, degrees (p, q) = (2, 3), two nonuniform knot spans in each
-# direction (C1 and C2), surfacetensionmat2 with all membrane terms and bending (omega1 0.7, useh0 1: H0 is the
+# direction (C1 and C2), surfacebendingmat with all membrane terms and bending (omega 0.7, useh0 1: H0 is the
 # mean curvature of the reference surface), deformed in all three directions.
 # The 18 dofs of the six interior control points are free; their loads are the reference forces of the target
 # configuration, so Newton (manrmsteps 1) has to end there, quadratically; checktangent compares the material
@@ -39,7 +39,7 @@ node 19 coords 3 0.3931896812269094 1.0176478440268741 0.8628688548467405
 node 20 coords 3 0.631852745888664 1.055451957988148 1.2369715102287855
 bspline3dsurfaceelement 1 nodes 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 crosssect 1 knotvectoru 3 0.0 0.4 1.0 knotvectorv 3 0.0 0.55 1.0 degree 2 2 3 nip 16 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat2 1 gamma1 0.4 alpha1 0.2 mu 0.5 lambda 0.6 alphas 0.3 omega1 0.7 useh0 1 d 1.0 checktangent 1.e-5
+surfacebendingmat 1 gamma 0.4 alpha 0.2 mu 0.5 lambda 0.6 alphas 0.3 omega 0.7 useh0 1 d 1.0 checktangent 1.e-5
 BoundaryCondition 1 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.0 0.0 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.02056644415137241 0.0 0.004000000000000001 set 2
 BoundaryCondition 3 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.06316029917519603 0.0 0.048999999999999995 set 3

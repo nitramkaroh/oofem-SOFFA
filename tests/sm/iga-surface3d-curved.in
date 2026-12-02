@@ -64,8 +64,8 @@ bspline3dsurfaceelement 3 nodes 12 25 26 27 28 29 30 31 32 33 34 35 36 crosssect
 bspline3dsurfaceelement 4 nodes 12 37 38 39 40 41 42 43 44 45 46 47 48 crosssect 2 knotvectoru 3 0 0.5 1 knotvectorv 2 0 1 degree 2 2 2 nip 9 nlgeo 1
 simplesurfacecs 1 material 1
 simplesurfacecs 2 material 2
-surfacetensionmat 1 gamma1 0.5 d 1.0
-surfacetensionmat 2 gamma1 1.0 alpha1 0.2 mu 1.0 lambda 0.5 d 1.0
+surfacemembranemat 1 gamma 0.5 d 1.0
+surfacemembranemat 2 gamma 1.0 alpha 0.2 mu 1.0 lambda 0.5 d 1.0
 BoundaryCondition 1 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.05689704756895912 -0.02170891403244248 0.0806763132928747 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.0806953417589294 -0.017502374519980796 0.10050901015743892 set 2
 BoundaryCondition 3 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.10126993380345958 -0.002484440821672828 0.12857051929582905 set 3

@@ -7,7 +7,7 @@ OutputManager tstep_all dofman_all element_all
 ndofman 10 nelem 4 ncrosssect 2 nmat 2 nbc 4 nic 0 nltf 3 nset 4
 # Four unit segments along x, each stretched to length 2 (lambda = 2, plane strain):
 # Lagrange, IGA degree 1, IGA degree 2 with the membrane material, IGA degree 2 with the bending material
-# (omega1 = 0), which has all membrane terms as well.
+# (omega = 0), which has all membrane terms as well.
 node 1 coords 2 0.0 0.0
 node 2 coords 2 1.0 0.0
 node 3 coords 2 0.0 0.0
@@ -24,10 +24,10 @@ bsplineplanestrainsurfaceelement 3 nodes 3 5 6 7 crosssect 1 knotvectoru 2 0 1 d
 bsplineplanestrainsurfaceelement 4 nodes 3 8 9 10 crosssect 2 knotvectoru 2 0 1 degree 1 2 nip 3 nlgeo 1
 simplesurfacecs 1 material 1
 simplesurfacecs 2 material 2
-# at t = 1: gamma = gamma1 f2 = 0.6 * 0.5 = 0.3, alphas = 0.8 f3 = 0.2, lambda = 0.3 f2 = 0.15;
-# alpha1 = 0.2 and mu = 0.1 have no time function and stay constant
-surfacetensionmat 1 gamma1 0.6 gamma_ltf 2 alpha1 0.2 alphas 0.8 alphas_ltf 3 lambda 0.3 lambda_ltf 2 mu 0.1 d 1.
-surfacetensionmat2 2 gamma1 0.6 gamma_ltf 2 alpha1 0.2 alphas 0.8 alphas_ltf 3 lambda 0.3 lambda_ltf 2 mu 0.1 omega1 0. d 1.
+# at t = 1: gamma = gamma f2 = 0.6 * 0.5 = 0.3, alphas = 0.8 f3 = 0.2, lambda = 0.3 f2 = 0.15;
+# alpha = 0.2 and mu = 0.1 have no time function and stay constant
+surfacemembranemat 1 gamma 0.6 gamma_ltf 2 alpha 0.2 alphas 0.8 alphas_ltf 3 lambda 0.3 lambda_ltf 2 mu 0.1 d 1.
+surfacebendingmat 2 gamma 0.6 gamma_ltf 2 alpha 0.2 alphas 0.8 alphas_ltf 3 lambda 0.3 lambda_ltf 2 mu 0.1 omega 0. d 1.
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 1 values 1 0.5 set 2
 BoundaryCondition 3 loadTimeFunction 1 dofs 1 1 values 1 1.0 set 3

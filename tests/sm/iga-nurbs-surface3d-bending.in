@@ -7,8 +7,8 @@ OutputManager tstep_all dofman_all
 ndofman 16 nelem 1 ncrosssect 1 nmat 1 nbc 16 nic 0 nltf 1 nset 12
 # A curved quadratic generatrix (two knot spans along u) revolved by a quarter turn, the quarter circle being an
 # exact quadratic NURBS with two knot spans along v (weights 1, (1 + 1/sqrt(2))/2, (1 + 1/sqrt(2))/2, 1), then
-# rotated and shifted into a general position; surfacetensionmat2 with all membrane terms and bending
-# (omega1 0.7, useh0 1: H0 is the mean curvature of the reference surface), deformed in all three directions
+# rotated and shifted into a general position; surfacebendingmat with all membrane terms and bending
+# (omega 0.7, useh0 1: H0 is the mean curvature of the reference surface), deformed in all three directions
 # (not axisymmetrically).
 # The 12 dofs of the four interior control points are free; their loads are the reference forces of the target
 # configuration, so Newton (manrmsteps 1) has to end there, quadratically; checktangent compares the material
@@ -37,7 +37,7 @@ node 15 coords 3 -0.4718499682821606 0.24197385848891315 1.246927399661381
 node 16 coords 3 -0.7202178662483416 0.47242281301609157 1.4653459579781851
 nurbs3dsurfaceelement 1 nodes 16 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 crosssect 1 knotvectoru 3 0.0 0.4 1.0 knotvectorv 3 0.0 0.5 1.0 degree 2 2 2 nip 16 nlgeo 1 weights 16 1.0 1.0 1.0 1.0 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 0.8535533905932737 1.0 1.0 1.0 1.0
 simplesurfacecs 1 material 1
-surfacetensionmat2 1 gamma1 0.4 alpha1 0.2 mu 0.5 lambda 0.6 alphas 0.3 omega1 0.7 useh0 1 d 1.0 checktangent 1.e-5
+surfacebendingmat 1 gamma 0.4 alpha 0.2 mu 0.5 lambda 0.6 alphas 0.3 omega 0.7 useh0 1 d 1.0 checktangent 1.e-5
 BoundaryCondition 1 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.0 0.0 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.025193902002228347 0.0 0.008888888888888887 set 2
 BoundaryCondition 3 loadTimeFunction 1 dofs 3 1 2 3 values 3 0.04573051637483038 0.0 0.03555555555555555 set 3

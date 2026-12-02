@@ -14,7 +14,7 @@ node 6 coords 2 1.0 0.5
 bsplineplanestrainsurfaceelement 1 nodes 3 1 2 3 crosssect 1 knotvectoru 2 0.0 1.0 degree 1 2 nip 3 nlgeo 1
 bsplineplanestrainsurfaceelement 2 nodes 3 4 5 6 crosssect 1 knotvectoru 2 0.0 1.0 degree 1 2 nip 3 nlgeo 1
 simplesurfacecs 1 material 1
-surfacetensionmat2 1 gamma1 0.0 omega1 1.0 d 1.0
+surfacebendingmat 1 gamma 0.0 omega 1.0 d 1.0
 BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0.0 set 1
 BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 2
 BoundaryCondition 3 loadTimeFunction 1 dofs 1 2 values 1 0.1 set 3
