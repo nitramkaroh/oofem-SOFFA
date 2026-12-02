@@ -73,9 +73,9 @@ struct SurfaceMaterialParameter {
  * @f]
  * where F is the surface deformation gradient and J = |cof F N| the area ratio. The terms gamma J and alpha |F|
  * form the surface-polyconvex model of Horak, Smejkal, Kruzik, Surface-polyconvex models for soft elastic solids,
- * JMPS 2025 (eq. 90): in the independent lifted variables (F, cof F), these terms are positively
- * one-homogeneous. J(t F) = t^2 J(F), so this is not one-homogeneity in F alone. The terms with alphas,
- * mu and lambda are not, so they are an extension outside that theory.
+ * J. Mech. Phys. Solids 204 (2025) 106250 (eq. 90): in the independent lifted variables (F, cof F), these terms
+ * are positively one-homogeneous. J(t F) = t^2 J(F), so this is not one-homogeneity in F alone. The terms with
+ * alphas, mu and lambda are not, so they are an extension outside that theory.
  *
  * Kinematic contract: F (9 components) and the unit reference normal N are given in the same orthonormal frame with
  * F N = 0, and the surface identity is I_s = I - N x N. The elements ensure this (IGA surfaces: global frame,

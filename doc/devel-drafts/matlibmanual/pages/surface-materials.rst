@@ -37,7 +37,7 @@ The energy of the material :param:`surfacemembranemat` is
 
 The terms :math:`\gamma J` (surface tension) and :math:`\alpha |\mathbf{F}|` form the
 surface-polyconvex model of M. Horák, M. Šmejkal, M. Kružík, Surface-polyconvex models for
-soft elastic solids, arXiv:2503.24294 (2025), eq. (90): as a function of the independent
+soft elastic solids, J. Mech. Phys. Solids 204 (2025) 106250, eq. (90): as a function of the independent
 variables :math:`\mathbf{F} \times \mathbf{N}` and :math:`\mathrm{cof}(\mathbf{F}) \mathbf{N}`
 they are convex and positively one-homogeneous (surface polyconvexity), which the existence
 theory of that model needs (as a function of :math:`\mathbf{F}` alone, :math:`J` is

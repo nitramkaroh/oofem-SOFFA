@@ -54,8 +54,9 @@
 namespace oofem {
 /**
  * Anisotropic membrane: the energy of IsotropicSurfaceMembraneMaterial plus
- * eta |F a| + beta sqrt(|C a|) (Horak, Smejkal, Kruzik, JMPS 2025, eq. 97) with one family of fibres along the
- * unit vector a in the plane of the element (the energy is even in a, so its sign does not matter).
+ * eta |F a| + beta sqrt(|C a|) with C = F^T F (Horak, Smejkal, Kruzik, J. Mech. Phys. Solids 204 (2025) 106250,
+ * eq. 100) with one family of fibres along the unit vector a in the plane of the element (the energy is even in a,
+ * so its sign does not matter).
  *
  * The fibre direction is given in global coordinates in one of two ways. It is rotated into the element frame,
  * where the surface identity diag(1, 1, 0) keeps its part in the element plane, which is then normalized:
